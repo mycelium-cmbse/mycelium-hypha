@@ -37,6 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `hypha fetch --tag <release> --no-default` and then `hypha generate --tag <release>` install one
   again, leaving the release `move-window` installed as the default. The evictor's documentation
   made the same claim and no longer does.
+- **The launcher logs a refused download of `hypha`, not only a failed one** (`fixes #266`): its
+  documentation said every failed download or verification is appended to `download-error.log`, but
+  only an exception was. A release with no asset for the platform, no checksum for it, a checksum
+  that does not match, or an archive without the executable was named in `hypha_status` and left
+  out of the log. Each is now logged too, as `Refused:` and the same reason.
 
 ## [3.1.0] - 2026-11-27
 
