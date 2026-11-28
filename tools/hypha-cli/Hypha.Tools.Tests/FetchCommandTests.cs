@@ -132,6 +132,17 @@ namespace Hypha.Tools.Tests
             Assert.That(this.root.Parse("fetch").Errors, Is.Not.Empty);
         }
 
+        [Test]
+        public async Task The_cancellation_token_reaches_the_installer()
+        {
+            using var source = new CancellationTokenSource();
+
+            await this.handler.InvokeAsync(this.root.Parse("fetch --tag 2026-05"), source.Token);
+
+            this.installer.Verify(
+                mock => mock.InstallAsync(It.IsAny<ReleaseInstallRequest>(), It.IsAny<IProgress<KnowledgeProgress>?>(), source.Token), Times.Once);
+        }
+
         private Task<int> Invoke(string commandLine) =>
             this.handler.InvokeAsync(this.root.Parse(commandLine), CancellationToken.None);
 

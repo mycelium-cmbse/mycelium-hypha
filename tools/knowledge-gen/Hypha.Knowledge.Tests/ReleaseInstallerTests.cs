@@ -74,6 +74,26 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public async Task The_cancellation_token_reaches_every_fetch_and_the_resolution()
+        {
+            using var source = new CancellationTokenSource();
+
+            await this.installer.InstallAsync(
+                new ReleaseInstallRequest { Tag = "2026-05", IncludeSpecifications = true }, cancellationToken: source.Token);
+
+            this.fetcher.Verify(
+                mock => mock.FetchMetamodelAsync(It.IsAny<string>(), It.IsAny<DirectoryInfo>(), It.IsAny<bool>(), null, source.Token),
+                Times.Once);
+            this.fetcher.Verify(
+                mock => mock.FetchTextualAsync(It.IsAny<string>(), It.IsAny<DirectoryInfo>(), It.IsAny<bool>(), null, source.Token),
+                Times.Once);
+            this.fetcher.Verify(
+                mock => mock.FetchSpecificationsAsync(It.IsAny<string>(), It.IsAny<DirectoryInfo>(), It.IsAny<bool>(), null, source.Token),
+                Times.Once);
+            this.resolver.Verify(mock => mock.ResolveVersionAsync("2026-05", source.Token), Times.Once);
+        }
+
+        [Test]
         public async Task A_release_is_fetched_and_recorded()
         {
             var installation = await this.installer.InstallAsync(new ReleaseInstallRequest { Tag = "2026-05" });
