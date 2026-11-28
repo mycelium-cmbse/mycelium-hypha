@@ -397,6 +397,43 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public void The_closure_over_a_recursive_shared_grammar_terminates_with_a_callee_named_twice()
+        {
+            // Each shared production calls back into the one that called it, and Operand is named
+            // twice in a row, so a closure that pushes a callee it has already seen never ends.
+            const string shared =
+                """
+                // Clause 8.2.5.8 Expressions
+
+                OwnedExpression : Expression =
+                    Operand Operand 'or' OwnedExpression
+
+                Operand : Expression =
+                    '(' OwnedExpression ')' | Operand 'not'
+                """;
+            const string own =
+                """
+                RESERVED_KEYWORD =
+                    'part'
+
+                PartUsage =
+                    'part' value = OwnedExpression
+                """;
+
+            var build = System.Threading.Tasks.Task.Run(() => new KeywordIndexer().Build(
+                "sysml",
+                this.parser.Parse(own),
+                this.parser.ReservedKeywords(own),
+                Ancestors,
+                new SharedGrammar("kerml", this.parser.Parse(shared))));
+
+            Assert.That(build.Wait(TimeSpan.FromSeconds(30)), Is.True, "the closure ends");
+            Assert.That(
+                build.Result.Entries.Where(entry => entry.Value.SyntaxFrom == "kerml").Select(entry => $"{entry.Key} {string.Join(",", entry.Value.Productions)}"),
+                Is.EqualTo(new[] { "not Operand", "or OwnedExpression" }));
+        }
+
+        [Test]
         public void Without_a_shared_grammar_a_reserved_word_no_production_writes_stays_empty()
         {
             var table = new KeywordIndexer().Build(

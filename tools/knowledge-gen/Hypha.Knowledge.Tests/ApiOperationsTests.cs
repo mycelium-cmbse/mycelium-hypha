@@ -216,6 +216,31 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public async Task The_cancellation_token_reaches_the_fetch_the_generation_and_the_removal()
+        {
+            // The mocks are strict and expect this token only, so a call that drops it fails.
+            using var source = new CancellationTokenSource();
+            var request = new ApiInstallRequest { Tag = Version, MakeDefault = false };
+            this.WriteManifest("2025-02", "2025-02", Version);
+            this.installer
+                .Setup(i => i.InstallAsync(request, null, source.Token))
+                .ReturnsAsync(this.Installation());
+            this.builder
+                .Setup(b => b.BuildAsync(It.IsAny<IReadOnlyList<string>>(), null, null, source.Token))
+                .ReturnsAsync(new KnowledgeBuild([], null));
+            this.remover
+                .Setup(r => r.RemoveAsync("2025-02", false, source.Token))
+                .Returns(Task.CompletedTask);
+
+            await this.operations.InstallAsync(request, cancellationToken: source.Token);
+            await this.operations.RemoveAsync("2025-02", cancellationToken: source.Token);
+
+            this.installer.VerifyAll();
+            this.builder.VerifyAll();
+            this.remover.VerifyAll();
+        }
+
+        [Test]
         public async Task Remove_removes_the_API_version_holding_the_lock()
         {
             var held = false;

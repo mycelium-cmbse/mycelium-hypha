@@ -161,6 +161,16 @@ namespace Hypha.Knowledge.Tests
             });
         }
 
+        // Against the golden metamodel.json. ConnectionUsage reaches Feature through ConnectorAsUsage,
+        // then Connector or Usage, in as many steps; the supertypes are visited in name order, so
+        // Connector is the one taken.
+        [TestCase("PartUsage", "Element", "PartUsage ItemUsage OccurrenceUsage Usage Feature Type Namespace Element")]
+        [TestCase("ConnectionUsage", "Feature", "ConnectionUsage ConnectorAsUsage Connector Feature")]
+        public void The_specialization_chain_is_the_shortest_one_visiting_supertypes_in_name_order(string specific, string general, string chain)
+        {
+            Assert.That(this.fixture.Query.Specializes(specific, general).Value!.Path, Is.EqualTo(chain.Split(' ')));
+        }
+
         [Test]
         public void An_inherited_feature_says_which_feature_redefines_it()
         {

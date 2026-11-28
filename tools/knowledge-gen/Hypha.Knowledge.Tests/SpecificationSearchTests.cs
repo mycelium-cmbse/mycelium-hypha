@@ -60,6 +60,20 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public void Clauses_that_say_it_as_often_are_ordered_by_specification_before_clause_number()
+        {
+            // The SysML clause has the lower number, so ordering by clause number alone would put it first.
+            this.Page("kerml", "08.03.03.01.08-feature.md", "needle");
+            this.Page("sysml2", "01-scope.md", "needle");
+
+            var result = this.fixture.Query.SearchSpecification("needle");
+
+            Assert.That(
+                result.Value!.Select(match => $"{match.Address.Kind} {match.Address.Name}"),
+                Is.EqualTo(new[] { "kerml 8.3.3.1.8", "sysml2 1" }));
+        }
+
+        [Test]
         public void One_specification_and_a_limit_narrow_the_search()
         {
             this.Page("kerml", "02-conformance.md", "conformance");

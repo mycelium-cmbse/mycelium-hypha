@@ -264,6 +264,37 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public void An_any_of_union_lists_its_referenced_alternatives_as_variants()
+        {
+            var read = new OpenApiReader().Read(
+                """
+                {
+                  "paths": {},
+                  "components": {
+                    "schemas": {
+                      "Either": {
+                        "anyOf": [
+                          { "$ref": "#/components/schemas/Left" },
+                          { "type": "null" },
+                          { "$ref": "#/components/schemas/Right" }
+                        ]
+                      },
+                      "Left": { "type": "object", "properties": { "x": { "type": "string" } } },
+                      "Right": { "type": "object", "properties": { "y": { "type": "string" } } }
+                    }
+                  }
+                }
+                """);
+            var either = read.Schemas.Single(schema => schema.Name == "Either");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(either.Kind, Is.EqualTo(OpenApiNames.UnionKind));
+                Assert.That(either.Variants, Is.EqualTo(new[] { "Left", "Right" }));
+            });
+        }
+
+        [Test]
         public void Additional_properties_are_read_only_when_stated()
         {
             Assert.Multiple(() =>

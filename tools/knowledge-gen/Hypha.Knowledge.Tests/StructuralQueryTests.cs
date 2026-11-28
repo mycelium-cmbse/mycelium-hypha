@@ -40,6 +40,7 @@ namespace Hypha.Knowledge.Tests
                 Assert.That(query.Package("NoSuchPackage").Found, Is.False);
                 Assert.That(query.EffectiveFeatures("NoSuchClass").Found, Is.False);
                 Assert.That(query.Opposite("Type", "noSuchFeature").Found, Is.False);
+                Assert.That(query.Opposite("NoSuchClass", "ownedFeature").Found, Is.False);
                 Assert.That(query.FeatureConstraints("Type", "noSuchFeature").Found, Is.False);
                 Assert.That(query.Contributors("NoSuchClass", "ownedMember").Found, Is.False);
             });
