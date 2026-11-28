@@ -12,6 +12,8 @@ namespace Hypha.Mcp.Tests
     using Hypha.Knowledge.Releases;
     using Hypha.Mcp.Tools;
 
+    using Microsoft.Extensions.DependencyInjection;
+
     using ModelContextProtocol;
 
     using Moq;
@@ -59,6 +61,42 @@ namespace Hypha.Mcp.Tests
             using var answer = JsonDocument.Parse(await new UpstreamTools(this.check.Object, limit).CheckReleases(api: false));
 
             Assert.That(answer.RootElement.GetProperty("notice").GetString(), Does.Contain("Only 9 of GitHub's 60").And.Contain("GITHUB_TOKEN"));
+        }
+
+        [Test]
+        public async Task The_default_check_of_both_axes_carries_the_notice_counting_the_requests_it_made()
+        {
+            // Plenty is left before the check; the check's own requests bring it to the low-water mark.
+            var limit = new GitHubRateLimit(authenticated: false);
+            limit.Record("60", "50", "1794751500");
+            this.check.Setup(c => c.CheckReleasesAndApiAsync(It.IsAny<CancellationToken>()))
+                .Callback(() => limit.Record("60", "8", "1794751500"))
+                .ReturnsAsync(new UpstreamCheck(
+                    new UpstreamComparison(["2026-05"], "2026-05", ["2026-05"], null),
+                    new UpstreamComparison(["2026-04"], "2026-04", ["2026-04"], null)));
+
+            using var answer = JsonDocument.Parse(await new UpstreamTools(this.check.Object, limit).CheckReleases());
+
+            Assert.That(answer.RootElement.GetProperty("notice").GetString(), Does.Contain("Only 8 of GitHub's 60"));
+        }
+
+        [Test]
+        public async Task A_tool_created_from_the_services_is_handed_the_rate_limit_they_hold()
+        {
+            // As the MCP server creates a tool, from its services: the parameter defaults to null, so
+            // a rate limit left out would lose the notice without failing.
+            var limit = new GitHubRateLimit(authenticated: false);
+            limit.Record("60", "9", "1794751500");
+            await using var services = new ServiceCollection()
+                .AddSingleton(this.check.Object)
+                .AddSingleton(limit)
+                .BuildServiceProvider();
+
+            var tools = ActivatorUtilities.CreateInstance<UpstreamTools>(services);
+
+            using var answer = JsonDocument.Parse(await tools.CheckReleases(api: false));
+
+            Assert.That(answer.RootElement.GetProperty("notice").GetString(), Does.Contain("Only 9 of GitHub's 60"));
         }
 
         [Test]

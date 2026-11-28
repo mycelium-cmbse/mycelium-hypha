@@ -438,6 +438,77 @@ namespace Hypha.Knowledge.Tests
                 Has.None.InstanceOf<IApiKnowledgeGenerator>());
         }
 
+        [Test]
+        public async Task The_upstream_client_records_the_rate_limit_of_every_response()
+        {
+            var services = new ServiceCollection().AddHyphaKnowledge();
+            services
+                .AddHttpClient(ServiceCollectionExtensions.UpstreamClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new RateLimited("7"));
+            await using var provider = services.BuildServiceProvider();
+
+            using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ServiceCollectionExtensions.UpstreamClientName);
+            using var response = await client.GetAsync(new Uri("repos/owner/repo/tags", UriKind.Relative));
+
+            Assert.That(provider.GetRequiredService<GitHubRateLimit>().Remaining, Is.EqualTo(7));
+        }
+
+        [TestCase("explicit", null, null, true)]
+        [TestCase(null, "from-github-token", null, true)]
+        [TestCase(null, null, "from-gh-token", true)]
+        [TestCase("  ", null, null, false)]
+        [TestCase(null, null, null, false)]
+        public void The_rate_limit_counts_as_authenticated_exactly_when_a_token_is_found(
+            string? option, string? githubToken, string? ghToken, bool authenticated)
+        {
+            WithVariables(
+                [("GITHUB_TOKEN", githubToken), ("GH_TOKEN", ghToken)],
+                () =>
+                {
+                    using var provider = new ServiceCollection()
+                        .AddHyphaKnowledge(options => options.Token = option)
+                        .BuildServiceProvider();
+
+                    Assert.That(provider.GetRequiredService<GitHubRateLimit>().Authenticated, Is.EqualTo(authenticated));
+                });
+        }
+
+        // The tests in this assembly do not run in parallel, so the variables can be set for one test.
+        private static void WithVariables((string Name, string? Value)[] variables, Action test)
+        {
+            var before = variables.Select(variable => (variable.Name, Value: Environment.GetEnvironmentVariable(variable.Name))).ToList();
+
+            try
+            {
+                foreach (var (name, value) in variables)
+                {
+                    Environment.SetEnvironmentVariable(name, value);
+                }
+
+                test();
+            }
+            finally
+            {
+                foreach (var (name, value) in before)
+                {
+                    Environment.SetEnvironmentVariable(name, value);
+                }
+            }
+        }
+
+        private sealed class RateLimited(string remaining) : HttpMessageHandler
+        {
+            protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(
+                System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken)
+            {
+                var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("[]") };
+                response.Headers.Add(GitHubRateLimit.LimitHeader, "60");
+                response.Headers.Add(GitHubRateLimit.RemainingHeader, remaining);
+
+                return Task.FromResult(response);
+            }
+        }
+
         // The tests in this assembly do not run in parallel, so the variable can be set for one test.
         private static void WithHyphaHome(string value, Action test)
         {
