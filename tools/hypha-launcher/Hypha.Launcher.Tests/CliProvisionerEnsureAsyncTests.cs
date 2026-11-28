@@ -135,7 +135,7 @@ namespace Hypha.Launcher.Tests
         }
 
         [Test]
-        public async Task No_matching_asset_in_the_release_is_provisioned_as_null()
+        public async Task No_matching_asset_in_the_release_is_provisioned_as_null_and_logged()
         {
             var handler = new StubHandler(_ => JsonResponse(new
             {
@@ -147,11 +147,16 @@ namespace Hypha.Launcher.Tests
 
             var result = await provisioner.EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
 
-            Assert.That(result, Is.Null);
+            Assert.Multiple(() =>
+            {
+                Assert.That(result, Is.Null);
+                Assert.That(provisioner.LastFailure, Does.Contain($"has no {AssetName}"));
+                this.AssertLoggedAsRefused(provisioner);
+            });
         }
 
         [Test]
-        public async Task A_matching_asset_with_no_checksum_row_is_provisioned_as_null()
+        public async Task A_matching_asset_with_no_checksum_row_is_provisioned_as_null_and_logged()
         {
             var downloadUrl = "https://downloads.example.test/" + AssetName;
 
@@ -165,7 +170,12 @@ namespace Hypha.Launcher.Tests
 
             var result = await provisioner.EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
 
-            Assert.That(result, Is.Null);
+            Assert.Multiple(() =>
+            {
+                Assert.That(result, Is.Null);
+                Assert.That(provisioner.LastFailure, Does.Contain($"publishes no checksum for {AssetName}"));
+                this.AssertLoggedAsRefused(provisioner);
+            });
         }
 
         [Test]
@@ -192,6 +202,8 @@ namespace Hypha.Launcher.Tests
                     File.Exists(Path.Combine(this.cache.BinDirectory(Version, Rid).FullName, AssetName + ".download")),
                     Is.False,
                     "a failed checksum must not leave the unverified archive behind");
+                Assert.That(provisioner.LastFailure, Does.Contain($"{AssetName} did not match the checksum"));
+                this.AssertLoggedAsRefused(provisioner);
             });
         }
 
@@ -310,9 +322,21 @@ namespace Hypha.Launcher.Tests
             Assert.Multiple(() =>
             {
                 Assert.That(result, Is.Null);
-                Assert.That(provisioner.LastFailure, Does.Contain("holds no hypha"));
+                Assert.That(provisioner.LastFailure, Does.Contain($"{AssetName} holds no hypha"));
                 Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid), Is.False);
+                this.AssertLoggedAsRefused(provisioner);
             });
+        }
+
+        // The log holds one line, naming the refusal as LastFailure does.
+        private void AssertLoggedAsRefused(CliProvisioner provisioner)
+        {
+            Assert.That(this.cache.DownloadErrorLog.Exists, Is.True, "a refusal is logged");
+
+            var lines = File.ReadAllLines(this.cache.DownloadErrorLog.FullName);
+
+            Assert.That(lines, Has.Length.EqualTo(1));
+            Assert.That(lines[0], Does.EndWith($"] Refused: {provisioner.LastFailure}"));
         }
 
         private static HttpClient CreateClient(HttpMessageHandler handler) =>

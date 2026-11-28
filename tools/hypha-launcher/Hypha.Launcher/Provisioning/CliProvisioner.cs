@@ -109,7 +109,10 @@ namespace Hypha.Launcher.Provisioning
         /// Ensures the CLI is cached, downloading it if necessary.
         /// </summary>
         /// <remarks>
-        /// A failed download or verification is appended to <see cref="CacheLayout.DownloadErrorLog"/>.
+        /// Every failure is appended to <see cref="CacheLayout.DownloadErrorLog"/>, and named by
+        /// <see cref="LastFailure"/>: a download that fails, and a release or archive that is refused
+        /// (no asset for the platform, no checksum for it, a checksum that does not match, or no
+        /// executable in the archive).
         /// </remarks>
         /// <param name="cache">The cache the CLI is provisioned into.</param>
         /// <param name="version">The CLI version, whose <c>tools-v&lt;version&gt;</c> release is downloaded.</param>
@@ -151,17 +154,13 @@ namespace Hypha.Launcher.Provisioning
 
                 if (asset?.BrowserDownloadUrl is not { Length: > 0 } downloadUrl)
                 {
-                    this.LastFailure = $"the release tools-v{version} has no {assetName}";
-
-                    return null;
+                    return this.Refuse(cache, $"the release tools-v{version} has no {assetName}");
                 }
 
                 var expectedSha256 = ChecksumTable.Find(release!.Body, assetName);
                 if (expectedSha256 is null)
                 {
-                    this.LastFailure = $"the release tools-v{version} publishes no checksum for {assetName}";
-
-                    return null;
+                    return this.Refuse(cache, $"the release tools-v{version} publishes no checksum for {assetName}");
                 }
 
                 // Downloaded and extracted beside the cache under a name of its own, then renamed into place:
@@ -186,9 +185,7 @@ namespace Hypha.Launcher.Provisioning
 
                     if (!VerifySha256(archivePath, expectedSha256))
                     {
-                        this.LastFailure = $"{assetName} did not match the checksum the release tools-v{version} publishes";
-
-                        return null;
+                        return this.Refuse(cache, $"{assetName} did not match the checksum the release tools-v{version} publishes");
                     }
 
                     await ZipFile.ExtractToDirectoryAsync(
@@ -198,9 +195,7 @@ namespace Hypha.Launcher.Provisioning
                     var staged = new FileInfo(Path.Combine(staging.FullName, executable.Name));
                     if (!staged.Exists)
                     {
-                        this.LastFailure = $"{assetName} holds no {executable.Name}";
-
-                        return null;
+                        return this.Refuse(cache, $"{assetName} holds no {executable.Name}");
                     }
 
                     if (!OperatingSystem.IsWindows())
@@ -228,7 +223,7 @@ namespace Hypha.Launcher.Provisioning
                 exception is HttpRequestException or IOException or JsonException
                 or TaskCanceledException or InvalidOperationException or UnauthorizedAccessException)
             {
-                TryLog(cache, exception);
+                TryLog(cache, $"{exception.GetType().Name}: {exception.Message}");
                 this.LastFailure = $"downloading hypha {version} for {rid} from GitHub failed: {exception.Message}";
 
                 return null;
@@ -323,19 +318,34 @@ namespace Hypha.Launcher.Provisioning
         }
 
         /// <summary>
-        /// Appends <paramref name="exception"/> to <see cref="CacheLayout.DownloadErrorLog"/>, ignoring
-        /// any I/O failure in doing so.
+        /// Refuses a release or an archive: names the reason in <see cref="LastFailure"/> and appends it
+        /// to <see cref="CacheLayout.DownloadErrorLog"/>.
         /// </summary>
         /// <param name="cache">The cache whose state folder holds the log.</param>
-        /// <param name="exception">The failure to record.</param>
-        private static void TryLog(CacheLayout cache, Exception exception)
+        /// <param name="reason">Why it was refused.</param>
+        /// <returns><c>null</c>, as <see cref="EnsureAsync"/> returns it.</returns>
+        private FileInfo? Refuse(CacheLayout cache, string reason)
+        {
+            TryLog(cache, $"Refused: {reason}");
+            this.LastFailure = reason;
+
+            return null;
+        }
+
+        /// <summary>
+        /// Appends a line to <see cref="CacheLayout.DownloadErrorLog"/>, ignoring any I/O failure in
+        /// doing so.
+        /// </summary>
+        /// <param name="cache">The cache whose state folder holds the log.</param>
+        /// <param name="entry">The failure to record, without its time.</param>
+        private static void TryLog(CacheLayout cache, string entry)
         {
             try
             {
                 cache.StateDirectory.Create();
                 File.AppendAllText(
                     cache.DownloadErrorLog.FullName,
-                    $"[{DateTimeOffset.UtcNow:O}] {exception.GetType().Name}: {exception.Message}{Environment.NewLine}");
+                    $"[{DateTimeOffset.UtcNow:O}] {entry}{Environment.NewLine}");
             }
             catch (Exception logging) when (logging is IOException or UnauthorizedAccessException)
             {
