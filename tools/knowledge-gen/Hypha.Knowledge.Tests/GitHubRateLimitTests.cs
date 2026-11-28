@@ -123,9 +123,63 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public void With_a_token_a_used_up_limit_is_the_token_s_and_no_token_is_suggested()
+        {
+            var limit = new GitHubRateLimit(authenticated: true);
+            limit.Record("5000", "0", Reset);
+
+            Assert.That(
+                limit.Exhausted(),
+                Does.Contain("for this token is used up").And.Contain("until 14:05 UTC").And.Not.Contain("GITHUB_TOKEN"));
+        }
+
+        [Test]
+        public void Without_the_limit_and_reset_headers_the_notice_assumes_sixty_and_names_no_time()
+        {
+            var limit = new GitHubRateLimit(authenticated: false);
+            limit.Record(null, "12", null);
+
+            Assert.That(limit.Notice(), Does.Contain("Only 12 of GitHub's 60").And.Not.Contain("until"));
+        }
+
+        [TestCase("lots")]
+        [TestCase("-3")]
+        [TestCase("")]
+        public void A_remaining_value_that_is_not_a_count_changes_nothing(string remaining)
+        {
+            var limit = new GitHubRateLimit(authenticated: false);
+            limit.Record("60", "12", Reset);
+            limit.Record("60", remaining, Reset);
+
+            Assert.That(limit.Remaining, Is.EqualTo(12));
+        }
+
+        [Test]
+        public async Task The_handler_passes_on_a_response_without_the_headers_and_records_nothing()
+        {
+            var limit = new GitHubRateLimit(authenticated: false);
+            using var client = new HttpClient(new GitHubRateLimitHandler(limit) { InnerHandler = new Bare(HttpStatusCode.Forbidden) });
+
+            using var response = await client.GetAsync(new Uri("https://api.github.com/repos/owner/repo/tags"));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), "not taken for the limit without the headers");
+                Assert.That(limit.Remaining, Is.Null);
+                Assert.That(limit.Notice(), Is.Null);
+            });
+        }
+
+        [Test]
         public void The_handler_needs_somewhere_to_record()
         {
             Assert.That(() => new GitHubRateLimitHandler(null!), Throws.ArgumentNullException);
+        }
+
+        private sealed class Bare(HttpStatusCode status) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent("[]") });
         }
 
         private sealed class Respond : HttpMessageHandler

@@ -56,6 +56,41 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public async Task With_every_page_full_the_listing_stops_at_its_page_limit()
+        {
+            var handler = new StubHandler(page => Page(100, $"p{page}-"));
+
+            using var client = new HttpClient(handler);
+            var tags = await new ReleaseDiscovery(client, "token").FetchTagsAsync("owner/repo");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(handler.Requests, Has.Count.EqualTo(20));
+                Assert.That(handler.Requests[^1], Does.EndWith("per_page=100&page=20"));
+                Assert.That(tags, Has.Count.EqualTo(2000));
+            });
+        }
+
+        [Test]
+        public async Task A_listing_that_failed_is_not_kept_and_is_asked_for_again()
+        {
+            var calls = 0;
+            var handler = new StubHandler(_ => ++calls == 1 ? throw new HttpRequestException("rate limited") : Page(3, "a"));
+
+            using var client = new HttpClient(handler);
+            var discovery = new ReleaseDiscovery(client, "token");
+
+            Assert.That(() => discovery.FetchTagsAsync("owner/repo"), Throws.InstanceOf<HttpRequestException>());
+            var tags = await discovery.FetchTagsAsync("owner/repo");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(tags, Has.Count.EqualTo(3));
+                Assert.That(handler.Requests, Has.Count.EqualTo(2));
+            });
+        }
+
+        [Test]
         public async Task A_full_page_followed_by_an_empty_one_ends_there()
         {
             var handler = new StubHandler(page => page == 1 ? Page(100, "a") : "[]");

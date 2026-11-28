@@ -75,6 +75,23 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public async Task A_resolution_that_failed_is_not_kept_and_is_asked_for_again()
+        {
+            var handler = new StubHandler(failures: 1);
+            using var client = new HttpClient(handler);
+            var resolver = new CommitResolver(client);
+
+            Assert.That(() => resolver.ResolveAsync("owner/repo", "2026-05"), Throws.InstanceOf<HttpRequestException>());
+            var sha = await resolver.ResolveAsync("owner/repo", "2026-05");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(sha, Is.EqualTo("de1070ae8e79c21532b8004fc663d47b35d0e9fa"));
+                Assert.That(handler.Requests, Has.Count.EqualTo(2));
+            });
+        }
+
+        [Test]
         public async Task Rejects_a_missing_repository_or_tag()
         {
             using var client = new HttpClient(new StubHandler());
@@ -87,7 +104,8 @@ namespace Hypha.Knowledge.Tests
             });
         }
 
-        private sealed class StubHandler : HttpMessageHandler
+        // Answers every request with the same commit, after failing the first few.
+        private sealed class StubHandler(int failures = 0) : HttpMessageHandler
         {
             public List<string> Requests { get; } = [];
 
@@ -95,6 +113,11 @@ namespace Hypha.Knowledge.Tests
                 HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 this.Requests.Add(request.RequestUri!.ToString());
+
+                if (this.Requests.Count <= failures)
+                {
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+                }
 
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {

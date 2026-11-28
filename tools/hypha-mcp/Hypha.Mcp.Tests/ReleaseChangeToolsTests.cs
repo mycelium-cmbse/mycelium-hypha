@@ -21,6 +21,8 @@ namespace Hypha.Mcp.Tests
 
     using ModelContextProtocol;
 
+    using Microsoft.Extensions.DependencyInjection;
+
     using Moq;
 
     [TestFixture]
@@ -57,6 +59,48 @@ namespace Hypha.Mcp.Tests
             using var answer = JsonDocument.Parse(await tools.InstallRelease(Tag));
 
             Assert.That(answer.RootElement.GetProperty("notice").GetString(), Does.Contain("Only 4 of GitHub's 60"));
+        }
+
+        [Test]
+        public async Task A_tool_created_from_the_services_is_handed_the_rate_limit_they_hold()
+        {
+            // As the MCP server creates a tool, from its services: the parameter defaults to null, so
+            // a rate limit left out would lose the notice without failing.
+            var limit = new GitHubRateLimit(authenticated: false);
+            limit.Record("60", "4", "1794751500");
+            this.operations
+                .Setup(o => o.InstallAsync(It.IsAny<ReleaseInstallRequest>(), It.IsAny<IProgress<KnowledgeProgress>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Setup(new KnowledgeBuild([], null)));
+            await using var services = new ServiceCollection()
+                .AddSingleton(this.operations.Object)
+                .AddSingleton(this.discovery.Object)
+                .AddSingleton(this.api.Object)
+                .AddSingleton(this.apiDiscovery.Object)
+                .AddSingleton(limit)
+                .BuildServiceProvider();
+
+            var tools = ActivatorUtilities.CreateInstance<ReleaseChangeTools>(services);
+
+            using var answer = JsonDocument.Parse(await tools.InstallRelease(Tag));
+
+            Assert.That(answer.RootElement.GetProperty("notice").GetString(), Does.Contain("Only 4 of GitHub's 60"));
+        }
+
+        [Test]
+        public async Task Install_on_the_api_axis_counts_the_requests_the_install_made_in_its_notice()
+        {
+            // Plenty is left before the install; the install's own requests bring it to the low-water mark.
+            var limit = new GitHubRateLimit(authenticated: false);
+            limit.Record("60", "50", "1794751500");
+            var tools = new ReleaseChangeTools(this.operations.Object, this.discovery.Object, this.api.Object, this.apiDiscovery.Object, limit);
+            this.api
+                .Setup(o => o.InstallAsync(It.IsAny<ApiInstallRequest>(), It.IsAny<IProgress<KnowledgeProgress>>(), It.IsAny<CancellationToken>()))
+                .Callback(() => limit.Record("60", "3", "1794751500"))
+                .ReturnsAsync(ApiSetup(new KnowledgeBuild([], null)));
+
+            using var answer = JsonDocument.Parse(await tools.InstallRelease("2026-04", axis: VersionAxis.Api));
+
+            Assert.That(answer.RootElement.GetProperty("notice").GetString(), Does.Contain("Only 3 of GitHub's 60"));
         }
 
         [Test]
