@@ -86,6 +86,7 @@ namespace Hypha.Tools.Tests
                 {
                     Assert.That(use.IsError, Is.Not.True, Text(use));
                     Assert.That(switched.RootElement.GetProperty("default").GetString(), Is.EqualTo(Older));
+                    Assert.That(switched.RootElement.GetProperty("previous").GetString(), Is.EqualTo(Newer));
                     Assert.That(switched.RootElement.GetProperty("changed").GetBoolean(), Is.True);
                     Assert.That(Text(status), Does.Contain($"\"default\":\"{Older}\""));
                     Assert.That(answer.RootElement.GetProperty("grounding").GetProperty("release").GetString(), Is.EqualTo(Older));
