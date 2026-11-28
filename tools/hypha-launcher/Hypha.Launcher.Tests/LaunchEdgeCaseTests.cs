@@ -85,6 +85,23 @@ namespace Hypha.Launcher.Tests
         }
 
         [Test]
+        public void The_search_stops_at_the_filesystem_root_without_throwing()
+        {
+            // The root, and a folder just below it: the search runs out of parents before its depth.
+            var root = new DirectoryInfo(Path.GetPathRoot(this.workspace.FullName)!);
+            var belowRoot = new DirectoryInfo(Path.Combine(root.FullName, "hypha-no-such-folder"));
+
+            Assume.That(File.Exists(Path.Combine(root.FullName, LaunchManifest.FileName)), Is.False, "this machine has a manifest at its root");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(() => Launch.FindManifest(root), Throws.Nothing);
+                Assert.That(Launch.FindManifest(root), Is.Null);
+                Assert.That(Launch.FindManifest(belowRoot), Is.Null);
+            });
+        }
+
+        [Test]
         public async Task A_failed_download_is_logged_in_the_state_folder_of_this_package_under_HYPHA_HOME()
         {
             var home = Path.Combine(this.workspace.FullName, "home");

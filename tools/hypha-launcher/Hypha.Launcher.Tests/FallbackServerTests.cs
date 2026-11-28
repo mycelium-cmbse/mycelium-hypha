@@ -175,6 +175,39 @@ namespace Hypha.Launcher.Tests
         }
 
         [Test]
+        public void While_hypha_is_set_up_another_tool_is_not_ready_yet_and_hypha_status_says_how_far_it_is()
+        {
+            const string Progress = "hypha 1.6.0 is being downloaded.";
+
+            var tool = FallbackServer.Answer(
+                """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"hypha_metaclass"}}""", Progress, "1.6.0", settingUp: true)!;
+            var list = FallbackServer.Answer("""{"jsonrpc":"2.0","id":8,"method":"tools/list"}""", Progress, "1.6.0", settingUp: true)!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That((int?)tool["id"], Is.EqualTo(7));
+                Assert.That((int?)tool["error"]!["code"], Is.EqualTo(-32602));
+                Assert.That((string?)tool["error"]!["message"], Does.Contain("not ready yet").And.Contain("hypha_status"));
+                Assert.That(
+                    (string?)list["result"]!["tools"]![0]!["description"],
+                    Does.Contain("how far the first start").And.Contain("Its other tools appear once it is ready"));
+            });
+        }
+
+        [Test]
+        public void A_parse_error_answers_with_an_id_that_is_null()
+        {
+            var answer = Answer("{not json")!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(answer.ContainsKey("id"), Is.True, "JSON-RPC requires the id, null when the request could not be read");
+                Assert.That(answer["id"], Is.Null);
+                Assert.That(answer.ToJsonString(), Does.Contain("\"id\":null"));
+            });
+        }
+
+        [Test]
         public void Once_hypha_could_not_start_the_lists_of_resources_and_prompts_are_not_offered()
         {
             var resources = Answer("""{"jsonrpc":"2.0","id":2,"method":"resources/list"}""")!;

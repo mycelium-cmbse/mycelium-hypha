@@ -7,6 +7,7 @@ namespace Hypha.Tools.Tests
     using System.Threading;
     using System.Threading.Tasks;
 
+    using Hypha.Knowledge;
     using Hypha.Knowledge.Releases;
     using Hypha.Tools.Hosting;
 
@@ -62,6 +63,32 @@ namespace Hypha.Tools.Tests
                 Assert.That(first, Is.SameAs(attempt), $"{verb} waited instead of refusing");
                 Assert.That(async () => await attempt, Throws.InstanceOf<ReleaseOperationLockException>());
             });
+        }
+
+        [TestCase("serve", 10)]
+        [TestCase("list", 0)]
+        [TestCase("use", 0)]
+        [TestCase("fetch", 0)]
+        public async Task The_wait_is_ten_minutes_under_serve_and_none_for_any_other_verb(string verb, int minutes)
+        {
+            await using var services = this.Compose(verb);
+
+            Assert.That(services.GetRequiredService<HyphaKnowledgeOptions>().ReleaseLockWait, Is.EqualTo(TimeSpan.FromMinutes(minutes)));
+        }
+
+        [Test]
+        public async Task Under_serve_the_wait_ends_once_the_lock_is_released()
+        {
+            await using var holder = this.Compose("list");
+            var held = await holder.GetRequiredService<IReleaseOperationLock>().AcquireAsync();
+            await using var serve = this.Compose("serve");
+
+            var waiting = serve.GetRequiredService<IReleaseOperationLock>().AcquireAsync();
+            await held.DisposeAsync();
+            var first = await Task.WhenAny(waiting, Task.Delay(TimeSpan.FromSeconds(30)));
+
+            Assert.That(first, Is.SameAs(waiting), "serve still waits once the lock is free");
+            await (await waiting).DisposeAsync();
         }
 
         private ServiceProvider Compose(string verb) =>

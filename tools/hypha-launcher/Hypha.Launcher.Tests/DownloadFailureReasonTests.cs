@@ -9,6 +9,7 @@ namespace Hypha.Launcher.Tests
     using System.IO.Compression;
     using System.Net;
     using System.Net.Http;
+    using System.Security.Cryptography;
     using System.Text;
     using System.Text.Json;
     using System.Threading;
@@ -38,6 +39,7 @@ namespace Hypha.Launcher.Tests
         [TestCase("no asset", $"the release tools-v{Version} has no {AssetName}")]
         [TestCase("no checksum", $"the release tools-v{Version} publishes no checksum for {AssetName}")]
         [TestCase("checksum mismatch", $"{AssetName} did not match the checksum the release tools-v{Version} publishes")]
+        [TestCase("no executable", $"{AssetName} holds no hypha.exe")]
         public async Task Each_reason_a_download_is_refused_is_what_hypha_status_says(string failing, string reason)
         {
             var target = await this.Launcher(Respond(failing)).FindAsync(this.Package(), Rid);
@@ -72,19 +74,29 @@ namespace Hypha.Launcher.Tests
                     body = $"| `{AssetName}` | {new string('0', 64)} |",
                     assets = new[] { new { name = AssetName, browser_download_url = DownloadUrl } },
                 })
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip()) },
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip("hypha.exe")) },
+            "no executable" => request => request.RequestUri!.ToString().Contains("releases/tags", StringComparison.Ordinal)
+                ? Json(new
+                {
+                    body = $"| `{AssetName}` | {Convert.ToHexStringLower(SHA256.HashData(Zip("readme.txt")))} |",
+                    assets = new[] { new { name = AssetName, browser_download_url = DownloadUrl } },
+                })
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip("readme.txt")) },
             _ => throw new ArgumentOutOfRangeException(nameof(failing), failing, null),
         };
 
         private static HttpResponseMessage Json(object body) =>
             new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
 
-        private static byte[] Zip()
+        // The same bytes on every call, so that a checksum computed over one archive matches another.
+        private static byte[] Zip(string entry)
         {
             using var stream = new MemoryStream();
             using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
             {
-                using var writer = new StreamWriter(archive.CreateEntry("hypha.exe").Open(), Encoding.UTF8);
+                var file = archive.CreateEntry(entry);
+                file.LastWriteTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                using var writer = new StreamWriter(file.Open(), Encoding.UTF8);
                 writer.Write("not what the checksum promises");
             }
 
