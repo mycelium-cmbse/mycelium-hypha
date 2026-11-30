@@ -149,7 +149,8 @@ All requests are HTTPS `GET`s, made by `hypha_install_release` and `hypha_check_
 
 - **Distribution:** the Visual Studio Marketplace and Open VSX, both published by the repository's *Publish VS Code extension* workflow through each registry's Trusted Publishing, with no stored token. **Verified (code)** for the workflow; whether the release was published that way to both is recorded in section 1 at release.
 - **Updates:** through the editor's extension updates. hypha does not update itself.
-- **Signing and provenance:** **Not available.** Neither the packages nor the executable are signed by the publisher, and no build provenance or attestation is published. The Marketplace's own signing of packages is the Marketplace's, and **Not verified** here.
+- **Signing:** **Not available.** Neither the packages nor the executable are signed by the publisher (no Authenticode or other code signature). The Marketplace's own signing of packages is the Marketplace's, and **Not verified** here.
+- **Build provenance:** each VSIX, each tools release archive and the `.nupkg` attached to the tools release, each launcher binary in `bin/` and the Claude Desktop bundle get a SLSA build provenance attestation from the workflow that builds them, signed through Sigstore. It names the repository, workflow, commit and run that built the file. Check one with `gh attestation verify <file> --repo mycelium-cmbse/mycelium-hypha`. The VSIX's attestation covers everything in it, the bundled CLI included; the CLI's own files are not attested one by one, since `out/cli/hypha` is only the .NET host that loads the assemblies beside it (see section 1). The `.nupkg` on nuget.org also carries nuget.org's repository signature, so it is not the attested file: check the one attached to the release. **Verified (code)** for the workflows; whether this version's files verify is recorded in section 1 at release.
 - **SBOM:** **Not available** for the extension: the VSIX carries no SBOM. The tools release archives and the `Hypha.Tools` .NET tool package carry an SPDX 2.2 SBOM under `_manifest/spdx_2.2/`. They are built from the same project as the bundled CLI, but are not the bundled CLI, so their SBOM describes it only indirectly.
 - **Dependency and vulnerability scanning:** dependencies are kept current by Dependabot. No scan results are published. The .NET runtime each package carries is named in section 1 at release; check it against the runtime's own security advisories.
 - **Vulnerability reporting:** the [security policy](../../.github/SECURITY.md), through GitHub's private vulnerability reporting.
@@ -177,7 +178,7 @@ The Claude plugin, the Agent Plugins manifest (Copilot, Cursor, Codex), the Gemi
 
 **Hashes, added at release:** the SHA-256 of each launcher binary in `bin/` at the plugin's release tag, and of each tools archive the launcher downloads, as that tools release's notes record them, checked by downloading each archive. Each archive carries an SPDX 2.2 SBOM under `_manifest/spdx_2.2/`.
 
-The launcher's checksum check has the limit of section 9: the checksum comes from the same release as the archive, so it proves the download is intact, not who built it.
+The launcher's checksum check has the limit of section 9: the checksum comes from the same release as the archive, so it proves the download is intact, not who built it. Who built it is what the archive's build provenance (section 10) records, but the launcher does not check that; `gh attestation verify` does, by hand, for the archive and for each launcher binary.
 
 ## Approval integration
 

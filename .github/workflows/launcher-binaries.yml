@@ -26,6 +26,11 @@ jobs:
   build:
     permissions:
       contents: read
+      # The build provenance of each platform's binary (actions/attest): the OIDC token signs it through
+      # Sigstore, and the attestation and its artifact record are stored with the repository.
+      id-token: write
+      attestations: write
+      artifact-metadata: write
 
     strategy:
       matrix:
@@ -71,6 +76,13 @@ jobs:
             -c Release -r ${{ matrix.rid }} -p:PublishAot=true \
             -o publish/${{ matrix.rid }}/launch
         shell: bash
+
+      - name: Attest the build provenance of ${{ matrix.rid }}
+        # On the runner that built it, so `gh attestation verify bin/<rid>/hypha-launch --repo
+        # mycelium-cmbse/mycelium-hypha` ties a committed binary to this run and commit.
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: publish/${{ matrix.rid }}/launch/hypha-launch${{ matrix.suffix }}
 
       - name: Upload ${{ matrix.rid }}
         uses: actions/upload-artifact@v7.0.2

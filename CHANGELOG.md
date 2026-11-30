@@ -18,6 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and how to raise the limit. It is a yellow line on a terminal and goes to standard error with
   `--json`, so the document on standard output is unchanged; under `hypha serve` the answers carry
   it instead.
+- **Build provenance for every released artifact** (`fixes #288`): the *Release* workflow attests
+  each tools archive and the `.nupkg` attached to the release (nuget.org adds its own signature, so
+  its copy is not the attested file); *Publish VS Code extension* attests each VSIX, which covers the
+  `hypha` CLI it bundles, before publishing; *Launcher binaries* attests each platform's launcher; and
+  the *Claude Desktop bundle* workflow attests the `.mcpb` it attaches. Each is a SLSA build
+  provenance attestation from `actions/attest`, signed through Sigstore, naming the repository,
+  workflow, commit and run. `gh attestation verify <file> --repo mycelium-cmbse/mycelium-hypha` checks
+  one; the security profile, the extension's README and `RELEASING.md` say how. A bundle run started
+  by hand has to run on its tag, since its provenance names the run's commit. The launcher still
+  checks a downloaded archive only against its checksum.
 
 ### Changed
 - **The VS Code extension is no longer marked as a preview** (`fixes #309`): its manifest drops the

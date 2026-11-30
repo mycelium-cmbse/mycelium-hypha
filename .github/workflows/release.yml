@@ -18,6 +18,11 @@ on:
 
 permissions:
   contents: write
+  # Build provenance for each archive and the .nupkg (actions/attest): the OIDC token signs it through
+  # Sigstore, and the attestation and its artifact record are stored with the repository.
+  id-token: write
+  attestations: write
+  artifact-metadata: write
 
 jobs:
   release:
@@ -179,6 +184,16 @@ jobs:
             cp THIRD-PARTY-NOTICES.txt NOTICE LICENSE "publish/$RID/" 2>/dev/null || true
             (cd "publish/$RID" && zip -r "../../ReleaseBuilds/hypha-${VERSION}-${RID}.zip" .)
           done
+
+      - name: Attest the build provenance of each archive and the tool package
+        # Records, signed through Sigstore, which repository, workflow, commit and run built each file,
+        # so `gh attestation verify <file> --repo mycelium-cmbse/mycelium-hypha` can tie a download to
+        # this run. The checksums below only prove a download is intact.
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: |
+            ReleaseBuilds/*.zip
+            ReleaseBuilds/*.nupkg
 
       - name: Record the checksums
         run: |

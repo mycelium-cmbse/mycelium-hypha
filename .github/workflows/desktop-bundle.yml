@@ -39,6 +39,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # The build provenance of the bundle it attaches (actions/attest).
+      id-token: write
+      attestations: write
+      artifact-metadata: write
 
     steps:
       - name: Resolve the tag
@@ -106,6 +110,27 @@ jobs:
           name: hypha-${{ steps.tag.outputs.version }}-mcpb
           path: hypha-${{ steps.tag.outputs.version }}.mcpb
           if-no-files-found: error
+
+      - name: Refuse to attest a bundle built from another commit than the run's
+        # Provenance names the run's commit. Started by hand on a branch, that is the branch's head,
+        # not the tag the bundle is built from, so the attestation would name the wrong commit. Start
+        # it on the tag instead: gh workflow run desktop-bundle.yml --ref vX.Y.Z -f tag=vX.Y.Z.
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF}" != "refs/tags/${TAG}" ]; then
+            echo "::error::This run is on ${GITHUB_REF}, not refs/tags/${TAG}; start it on the tag: gh workflow run desktop-bundle.yml --ref ${TAG} -f tag=${TAG}"
+            exit 1
+          fi
+
+      - name: Attest the build provenance of the bundle
+        # Only for the bundle that is attached: the run on a tag push only proves the tree yields one.
+        if: github.event_name != 'push'
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: hypha-${{ steps.tag.outputs.version }}.mcpb
 
       - name: Attach the bundle to the release
         if: github.event_name != 'push'

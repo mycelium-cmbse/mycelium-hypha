@@ -50,7 +50,11 @@ jobs:
     environment: vscode-marketplace
     permissions:
       contents: read
+      # Trusted Publishing to both registries, and the Sigstore signature of the build provenance.
       id-token: write
+      # The build provenance of each VSIX (actions/attest).
+      attestations: write
+      artifact-metadata: write
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -135,6 +139,17 @@ jobs:
           for target in $TARGETS; do
             npm run package -- "$target" $PRE_RELEASE_FLAG
           done
+
+      - name: Attest the build provenance of each VSIX
+        # Before anything is published, so a package without provenance is never published. `gh
+        # attestation verify <file> --repo mycelium-cmbse/mycelium-hypha` then ties a VSIX to this run
+        # and commit. The VSIX is the subject, not the bundled CLI's files: out/cli/hypha is only the
+        # .NET host, which loads the hypha assemblies and the runtime beside it, so its own
+        # attestation would prove nothing about them, and attesting each of the some 260 files would
+        # pass the action's 1,024 subjects at a few targets.
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: extensions/vscode/hypha-*.vsix
 
       - name: Publish to the Visual Studio Marketplace
         if: github.event.inputs.marketplace == 'true'
