@@ -51,8 +51,9 @@ def main():
     if os.environ.get('GITHUB_TOKEN'):
         headers['Authorization'] = f'Bearer {os.environ["GITHUB_TOKEN"]}'
 
+    request = urllib.request.Request(f'{RELEASES}tools-v{version}', headers=headers)
     try:
-        with urllib.request.urlopen(urllib.request.Request(f'{RELEASES}tools-v{version}', headers=headers), timeout=60) as answer:
+        with urllib.request.urlopen(request, timeout=60) as answer:
             release = json.load(answer)
     except urllib.error.URLError as error:
         print(f'::error::The release tools-v{version} could not be read: {error}')

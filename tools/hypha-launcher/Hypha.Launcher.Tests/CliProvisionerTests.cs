@@ -72,6 +72,34 @@ namespace Hypha.Launcher.Tests
             Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "linux-x64", "deadbeef"), Is.True);
         }
 
+        [TestCase("deadbeef\n", "deadbeef", true)]
+        [TestCase("DEADBEEF", " deadbeef ", true)]
+        [TestCase("", "deadbeef", false)]
+        [TestCase("another archive", "deadbeef", false)]
+        public void The_marker_has_to_record_the_pinned_hash_in_either_case(string recorded, string pinned, bool cached)
+        {
+            var executable = this.cache.CliExecutable("1.2.0", "linux-x64");
+            executable.Directory!.Create();
+            File.WriteAllText(executable.FullName, "pretend binary");
+            File.WriteAllText(this.cache.OkMarker("1.2.0", "linux-x64").FullName, recorded);
+
+            Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "linux-x64", pinned), Is.EqualTo(cached));
+        }
+
+        [Test]
+        public void A_marker_that_cannot_be_read_is_not_trusted()
+        {
+            var executable = this.cache.CliExecutable("1.2.0", "linux-x64");
+            executable.Directory!.Create();
+            File.WriteAllText(executable.FullName, "pretend binary");
+            var marker = this.cache.OkMarker("1.2.0", "linux-x64").FullName;
+            File.WriteAllText(marker, "deadbeef");
+
+            using var held = new FileStream(marker, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+            Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "linux-x64", "deadbeef"), Is.False);
+        }
+
         [Test]
         public void A_different_version_or_rid_is_cached_independently()
         {
