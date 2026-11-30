@@ -321,7 +321,10 @@ namespace Hypha.Tools
 
                 try
                 {
-                    return await handler(provider);
+                    var exitCode = await handler(provider);
+                    await WarnOfRateLimitAsync(parseResult, provider.GetService<GitHubRateLimit>());
+
+                    return exitCode;
                 }
                 finally
                 {
@@ -385,6 +388,35 @@ namespace Hypha.Tools
                 // the standard error of a caller that never reads it.
                 MigrationFailedMessage(logger, exception.Message, null);
             }
+        }
+
+        /// <summary>
+        /// Warns a user without a token once few GitHub requests are left, as the MCP answers' <c>notice</c>
+        /// does, so the limit does not take them by surprise on the next check or install.
+        /// </summary>
+        /// <remarks>
+        /// Read after the verb, so it counts the requests the verb itself made. On a terminal it is a line of
+        /// its own; with <c>--json</c> it goes to standard error, which leaves the document alone on standard
+        /// output; under <c>serve</c> it is left to the answers, which carry it.
+        /// </remarks>
+        /// <param name="parseResult">The parsed command line.</param>
+        /// <param name="rateLimit">What GitHub last said about the limit, or <c>null</c> when nothing tracks it.</param>
+        /// <returns>A task that completes once the warning, if any, is written.</returns>
+        internal static async Task WarnOfRateLimitAsync(ParseResult parseResult, GitHubRateLimit? rateLimit)
+        {
+            if (ServeCommand.Owns(parseResult) || rateLimit?.Notice() is not { } notice)
+            {
+                return;
+            }
+
+            if (JsonOutput.IsRequested(parseResult))
+            {
+                await Console.Error.WriteLineAsync(notice);
+
+                return;
+            }
+
+            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(notice)}[/]");
         }
 
         /// <summary>

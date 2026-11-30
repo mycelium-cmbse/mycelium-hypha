@@ -394,8 +394,10 @@ followed by an install asks once.
 
 When 20 or fewer requests without a token are left, the MCP server's `hypha_check_releases` and
 `hypha_install_release` answers carry a `notice` saying how many, until when, and how to raise the
-limit. A request GitHub refuses because the limit is used up fails with that message too, rather than
-as an unreachable upstream.
+limit. Every other verb that asked GitHub prints the same warning once it has finished: in yellow on a
+terminal, and on standard error with `--json`, so the document on standard output is left alone. A
+request GitHub refuses because the limit is used up fails with that message too, rather than as an
+unreachable upstream.
 
 ## Why the tests no longer generate
 

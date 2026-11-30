@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/security-profile/vscode-1.2.0.md` describes extension 1.2.0 with tools 2.1.0 and plugin
   3.1.0, with the hashes of its packages, the same on the Visual Studio Marketplace and Open VSX,
   of the launcher binaries and of the tools archives. The index lists it.
+- **The CLI warns before the anonymous GitHub limit runs out** (`fixes #272`): it used to say so only
+  once the limit was used up. When 20 or fewer requests without a token are left, a verb that asked
+  GitHub ends with the same warning the MCP answers' `notice` gives: how many are left, until when,
+  and how to raise the limit. It is a yellow line on a terminal and goes to standard error with
+  `--json`, so the document on standard output is unchanged; under `hypha serve` the answers carry
+  it instead.
 
 ### Changed
 - **The VS Code extension is no longer marked as a preview** (`fixes #309`): its manifest drops the
