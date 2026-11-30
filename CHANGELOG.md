@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   3.1.0, with the hashes of its packages, the same on the Visual Studio Marketplace and Open VSX,
   of the launcher binaries and of the tools archives. The index lists it.
 
+### Changed
+- **The VS Code extension is no longer marked as a preview** (`fixes #309`): its manifest drops the
+  `preview` flag that its first Marketplace release set, so the listings on the Visual Studio
+  Marketplace and Open VSX lose the Preview badge once the next extension version is published. Its
+  README, the repository README and the unreleased security profile no longer call it a preview.
+
 ### Fixed
 - **The specification search reads each index once** (`fixes #267`): its parallel readers were all
   handed the same `FileInfo` of the specification's `index.json`, and each refreshed and checked it

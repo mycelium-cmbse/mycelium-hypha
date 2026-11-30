@@ -29,7 +29,7 @@ keeps it in `HYPHA_HOME` and hands the client over to `hypha serve`. The plugin 
 
 ### The VS Code extension: the same server for GitHub Copilot
 
-The extension ([`extensions/vscode/`](extensions/vscode/README.md)) registers `hypha serve` as an MCP server for Copilot, and has no tools, commands or storage of its own. Unlike the plugin it does not download `hypha`: each platform's VSIX bundles one, built from a `tools-v` tag. It is published to the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=mycelium-cmbse.mycelium-hypha) and to [Open VSX](https://open-vsx.org/extension/mycelium-cmbse/mycelium-hypha), marked as a preview, for Windows x64 and Linux x64/arm64; see its
+The extension ([`extensions/vscode/`](extensions/vscode/README.md)) registers `hypha serve` as an MCP server for Copilot, and has no tools, commands or storage of its own. Unlike the plugin it does not download `hypha`: each platform's VSIX bundles one, built from a `tools-v` tag. It is published to the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=mycelium-cmbse.mycelium-hypha) and to [Open VSX](https://open-vsx.org/extension/mycelium-cmbse/mycelium-hypha), for Windows x64 and Linux x64/arm64; see its
 [development guide](extensions/vscode/DEVELOPMENT.md).
 
 ### How they fit together
@@ -63,7 +63,7 @@ mycelium-hypha/
 
 ## Install
 
-### VS Code GitHub Copilot (preview)
+### VS Code GitHub Copilot
 
 Install **Hypha – SysML v2 and KerML** from the Extensions view, or from its [Marketplace page](https://marketplace.visualstudio.com/items?itemName=mycelium-cmbse.mycelium-hypha).
 It is published for Windows x64 and for Linux x64 and arm64, which also covers WSL and SSH remotes; on macOS, build a VSIX with the [development guide](extensions/vscode/DEVELOPMENT.md).

@@ -27,7 +27,7 @@ To report a vulnerability, see the [security policy](../../.github/SECURITY.md).
 | MCP server definition provider ID | `mycelium-hypha.server` |
 | Owner | Starion Group S.A., through the repository [mycelium-cmbse/mycelium-hypha](https://github.com/mycelium-cmbse/mycelium-hypha) |
 | Support | GitHub issues on that repository; vulnerabilities through the [security policy](../../.github/SECURITY.md). Best effort, no stated response time. |
-| Status | Not published. The extension's manifest still marks it `preview`. |
+| Status | Not published. |
 | Intended scope | One user's machine, or the remote host of one user's VS Code session. Not a shared or network service. |
 | Extension version | to be set at release |
 | Extension source | `development`; the commit is named at release |

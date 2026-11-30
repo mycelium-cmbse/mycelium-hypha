@@ -9,6 +9,11 @@ odd minor number are Marketplace pre-releases; an even minor number marks a rele
 
 ## [Unreleased]
 
+### Changed
+
+- The extension is no longer marked as a preview, so its listing on the Visual Studio
+  Marketplace and Open VSX no longer shows the Preview badge.
+
 ## [1.2.0] - 2026-11-27
 
 It bundles `hypha` tools 2.1.0, for Windows x64 and for Linux x64 and arm64. Its specification text
