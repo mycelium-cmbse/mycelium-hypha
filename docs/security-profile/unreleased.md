@@ -165,7 +165,7 @@ The Claude plugin, the Agent Plugins manifest (Copilot, Cursor, Codex), the Gemi
 | Command | `<extension folder>/out/cli/hypha serve` | `${CLAUDE_PLUGIN_ROOT}/bin/hypha-launch` (Claude Code), `./bin/hypha-launch` (Agent Plugins `mcp.json`), or the path the client's configuration names; no arguments |
 | `hypha` executable | in the VSIX | downloaded once from the GitHub release `tools-v<version>`, then cached |
 | Which `hypha` | the one in the package | the version `bin/hypha-launch.json` names (`2.1.0`), or the executable `HYPHA_BIN` names when that is set |
-| Integrity check | the registry's package | the archive's SHA-256 against the checksum table in the same release's notes |
+| Integrity check | the registry's package | the archive's SHA-256 against the one `bin/hypha-launch.json` pins for the platform, in the package's reviewed and tagged commit (`manifest.source.json` is the source, `hyphaSha256`). A mismatch, or no pinned hash, is refused |
 | Extra network access | none | on first start only: `api.github.com` (`repos/mycelium-cmbse/mycelium-hypha/releases/tags/tools-v<version>`) and the release asset from `github.com` and GitHub's download hosts |
 | Credentials | as section 7 | as section 7: the launcher also reads `GITHUB_TOKEN`, then `GH_TOKEN`, for its GitHub requests |
 | Files | as section 5 | as section 5, plus the cached `hypha` under `HYPHA_HOME/bin/<version>/<rid>/` |
@@ -173,12 +173,13 @@ The Claude plugin, the Agent Plugins manifest (Copilot, Cursor, Codex), the Gemi
 
 - **The launcher** is a NativeAOT executable committed in the plugin's `bin/`, built by the *Launcher binaries* workflow. It starts `hypha serve` as a child process and passes every message through unchanged, both ways, so the client talks to the same server.
 - **The launcher answers on its own while it downloads.** A client gives a server little time to answer `initialize`, and the first download can take longer. So on first start the launcher answers `initialize` itself, downloads `hypha` meanwhile, then starts `hypha serve`, replays the `initialize` to it, and tells the client that the tools, resources and prompts changed. Until then, and for good when the download fails, the client sees a server that offers one read-only tool, `hypha_status`, which only says why there is no `hypha` yet. **Verified (code)**: `BootstrapServer` and `FallbackServer`.
+- **Pinned hashes:** the package pins the SHA-256 of each archive of its `hypha` version, so the trust anchor is the package's commit. A cached copy counts only when the hash recorded beside it is the pinned one; a package that pins none for the platform starts no `hypha`. **Verified (code)**: `LaunchManifest`, `Launch.Locate` and `CliProvisioner`.
 - **No self-update:** the launcher downloads only the version `bin/hypha-launch.json` names. A newer `hypha` arrives with a newer plugin version.
 - **Offline:** once `hypha` is cached, the launcher starts it without the network.
 
 **Hashes, added at release:** the SHA-256 of each launcher binary in `bin/` at the plugin's release tag, and of each tools archive the launcher downloads, as that tools release's notes record them, checked by downloading each archive. Each archive carries an SPDX 2.2 SBOM under `_manifest/spdx_2.2/`.
 
-The launcher's checksum check has the limit of section 9: the checksum comes from the same release as the archive, so it proves the download is intact, not who built it. Who built it is what the archive's build provenance (section 10) records, but the launcher does not check that; `gh attestation verify` does, by hand, for the archive and for each launcher binary.
+The launcher's check does not have the limit of section 9: the hash is pinned in the package, not in the release, so an archive replaced in the release after the package was tagged is refused, and a change to a pinned hash shows in the package's git history. It does not protect against write access to the repository for a new install, nor against a build that was compromised: the pinned hash is then that of the bad file. Who built the archive is what its build provenance (section 10) records, but the launcher does not check that; `gh attestation verify` does, by hand, for the archive and for each launcher binary. The hashes are pinned from GitHub's own digests of the release's archives, after checking each archive's build provenance (`RELEASING.md`); those of tools 2.1.0, which was released before archives were attested, were compared with its release notes instead. A `hypha` named by `HYPHA_BIN` is not checked.
 
 ## Approval integration
 

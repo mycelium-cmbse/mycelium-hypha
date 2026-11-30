@@ -109,6 +109,8 @@ namespace Hypha.Tools.Tests
             {
                 Assert.That(workflow, Does.Contain("gh release upload"));
                 Assert.That(workflow, Does.Not.Contain("gh release create"));
+                Assert.That(workflow, Does.Not.Contain("types: [published]"), "releases are immutable, so the bundle goes onto the draft");
+                Assert.That(workflow, Does.Contain("--json isDraft"), "and a published release is refused");
             });
         }
 
@@ -124,6 +126,20 @@ namespace Hypha.Tools.Tests
                 Assert.That(workflow, Does.Contain("cp -R bin/. bundle/server/"), "bin/ whole, as server/");
                 Assert.That(workflow, Does.Contain("bundle/" + manifest["icon"]!.GetValue<string>()), "the icon the manifest names");
                 Assert.That(File.Exists(Absolute("extensions/vscode/icon.png")), Is.True, "the icon the workflow copies");
+            });
+        }
+
+        [Test]
+        public void The_launcher_pins_a_hash_for_every_platform_the_release_publishes()
+        {
+            var pinned = this.source["hyphaSha256"]!.AsObject().ToDictionary(entry => entry.Key, entry => entry.Value!.GetValue<string>());
+            var released = Regex.Match(Read(".github/workflows/release.yml"), @"for RID in ([a-z0-9 -]+); do").Groups[1].Value.Split(' ');
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(pinned.Keys, Is.EquivalentTo(released), "a platform without a pinned hash starts no hypha");
+                Assert.That(pinned.Values, Has.All.Match("^[0-9a-f]{64}$"));
+                Assert.That(pinned.Values, Is.Unique, "each archive has its own hash");
             });
         }
 
@@ -239,6 +255,9 @@ namespace Hypha.Tools.Tests
                 Assert.That(
                     JsonNode.Parse(rendered[PackageManifests.Launcher])!["hyphaVersion"]!.GetValue<string>(),
                     Is.EqualTo(this.source["hyphaVersion"]!.GetValue<string>()));
+                Assert.That(
+                    JsonNode.Parse(rendered[PackageManifests.Launcher])!["sha256"]!.ToJsonString(),
+                    Is.EqualTo(this.source["hyphaSha256"]!.ToJsonString()));
             });
         }
 

@@ -24,14 +24,15 @@ and hands the client over to `hypha serve`. The VS Code extension bundles that s
 
 1. **The tools**, as a full release (`tools-vX.Y.Z`): run the Release workflow, review the draft and
    publish it. Check that the five archives are attached and that the release body still holds the
-   `| asset | SHA256 |` table: the launcher reads each archive's checksum from it, and refuses an archive
-   whose checksum is missing or differs. Check that one archive's build provenance verifies:
+   `| asset | SHA256 |` table: the launchers of plugin 3.1.0 and earlier read it, and later ones check
+   the hashes the plugin pins instead. Check that one archive's build provenance verifies:
    `gh attestation verify hypha-X.Y.Z-linux-x64.zip --repo mycelium-cmbse/mycelium-hypha`. Then start
    the **First start** workflow with that version: on
    every platform the plugin ships a launcher for, it makes the launcher's first start against the
    published release, as a client does, then an install and a query.
-2. **The plugin** (`vX.Y.Z`), naming that tools version: set `hyphaVersion` in `manifest.source.json` to
-   it, with the plugin's own `version`, and follow [the steps](#steps). Run **Launcher binaries** first if
+2. **The plugin** (`vX.Y.Z`), naming that tools version: set `hyphaVersion` and `hyphaSha256` in
+   `manifest.source.json` to it and its archives' hashes, with the plugin's own `version`, and follow
+   [the steps](#steps). Run **Launcher binaries** first if
    `Hypha.Launcher` changed, so the committed launchers are current, or if a committed launcher has no
    build provenance yet: `gh attestation verify bin/linux-x64/hypha-launch --repo mycelium-cmbse/mycelium-hypha`
    fails for one built before the workflow attested them.
@@ -70,8 +71,8 @@ client (Step 9, #201, holds the list of checks):
 2. The workflow pushes the package to nuget.org as well, as a pre-release: `dotnet tool install` and
    `dotnet tool update` pass it by unless asked for it (`--prerelease`). It stays there; nuget.org can
    unlist a version but never delete it.
-3. Name it in a checkout of the plugin: set `hyphaVersion` in `manifest.source.json` to `2.0.0-beta.1`
-   and bless the manifests (step 2 below), on a branch. Load the plugin, and the client configurations,
+3. Name it in a checkout of the plugin: set `hyphaVersion` in `manifest.source.json` to `2.0.0-beta.1`,
+   and `hyphaSha256` to its archives' hashes (step 2 below says how), and bless the manifests, on a branch. Load the plugin, and the client configurations,
    from that checkout, so each client's first start downloads the pre-release. Do not tag a plugin
    release for it.
 4. Start the **First start** workflow with `2.0.0-beta.1`. It covers the platforms and the POSIX
@@ -100,12 +101,24 @@ A release therefore means: **bump the version, point the source at a new tag, an
    and publish the tools release the plugin will name, if it is a new one.
 2. On a branch off `development`:
    - `manifest.source.json`: bump `version` to `X.Y.Z`, and set `hyphaVersion` to the tools release the
-     launcher should download. It is the one place either is written; never edit a manifest by hand.
+     launcher should download and `hyphaSha256` to the SHA-256 of each of that release's archives, by
+     platform. It is the one place each is written; never edit a manifest by hand. Once the tools release
+     is published, take the hashes from GitHub, and check each archive's build provenance before pinning
+     its hash: the launcher trusts what is pinned here.
+     ```sh
+     gh api repos/mycelium-cmbse/mycelium-hypha/releases/tags/tools-vA.B.C \
+       --jq '.assets[] | select(.name | endswith(".zip")) | "\(.name) \(.digest)"'
+     gh release download tools-vA.B.C --repo mycelium-cmbse/mycelium-hypha --pattern '*.zip'
+     for archive in hypha-A.B.C-*.zip; do gh attestation verify "$archive" --repo mycelium-cmbse/mycelium-hypha; done
+     sha256sum hypha-A.B.C-*.zip   # the same as GitHub's digests
+     ```
    - Write the manifests from it:
      `dotnet test mycelium-hypha.slnx --filter "FullyQualifiedName~PackageManifestTests.Bless_the_manifests"`.
      That sets `version` in `.claude-plugin/plugin.json`, `plugin.json` and `gemini-extension.json`, the
      `hypha` entry's `source.ref` in `.claude-plugin/marketplace.json` to `vX.Y.Z`, and `bin/hypha-launch.json`.
      `dotnet test` fails while a manifest differs from the source.
+   - Check the pinned hashes against the published release: `python .github/scripts/check_pinned_hashes.py`.
+     The pull request and the **Claude Desktop bundle** workflow run it too, and fail on a difference.
    - `CHANGELOG.md`: move the `[Unreleased]` items under a new `## [X.Y.Z] - <YYYY-MM-DD>` heading and
      leave a fresh empty `[Unreleased]`.
    - Open a PR into `development` and merge it.
@@ -123,12 +136,13 @@ A release therefore means: **bump the version, point the source at a new tag, an
    carry, so bless the manifests (step 2) before tagging, and check that this run is green before
    writing the release. The launchers in the bundle are the committed ones: run **Launcher binaries**
    first if `Hypha.Launcher` changed since they were built.
-6. Write the GitHub release `vX.Y.Z` and publish it. Publishing starts the same workflow again, which
-   attests the build provenance of `hypha-X.Y.Z.mcpb` and attaches it to the release; the workflow never
-   creates a release itself. Check that the asset is there, since the README sends Claude Desktop users
-   to it, and that `gh attestation verify hypha-X.Y.Z.mcpb --repo mycelium-cmbse/mycelium-hypha`
-   accepts it. To attach it again, start the workflow by hand on the tag, not on a branch, since the
-   attestation names the commit the run is on: `gh workflow run desktop-bundle.yml --ref vX.Y.Z -f tag=vX.Y.Z`.
+6. Write the GitHub release `vX.Y.Z` as a **draft**, then attach the bundle to it: start the workflow by
+   hand on the tag, not on a branch, since the attestation names the commit the run is on:
+   `gh workflow run desktop-bundle.yml --ref vX.Y.Z -f tag=vX.Y.Z`. It attests the build provenance of
+   `hypha-X.Y.Z.mcpb` and attaches it to the draft; it never creates a release itself, and refuses one that
+   is published, since releases are immutable. Once the bundle is attached, publish the release. Check
+   that the asset is there, since the README sends Claude Desktop users to it, and that
+   `gh attestation verify hypha-X.Y.Z.mcpb --repo mycelium-cmbse/mycelium-hypha` accepts it.
 
 ## Conventions
 

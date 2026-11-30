@@ -79,20 +79,20 @@ namespace Hypha.Launcher
         /// <summary>Reads the version a manifest names.</summary>
         /// <param name="manifest">The manifest.</param>
         /// <returns>The version, or <c>null</c> when the manifest names none or cannot be read.</returns>
-        public static string? ReadVersion(FileInfo manifest)
+        public static string? ReadVersion(FileInfo manifest) =>
+            Read(manifest) is { HyphaVersion: { } version } && !string.IsNullOrWhiteSpace(version) ? version.Trim() : null;
+
+        /// <summary>Reads the SHA-256 a manifest pins for one platform's archive.</summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="rid">The runtime identifier, such as <c>win-x64</c>.</param>
+        /// <returns>The SHA-256 as hexadecimal, or <c>null</c> when the manifest pins none for that platform or cannot be read.</returns>
+        public static string? ReadSha256(FileInfo manifest, string rid)
         {
-            ArgumentNullException.ThrowIfNull(manifest);
+            ArgumentException.ThrowIfNullOrWhiteSpace(rid);
 
-            try
-            {
-                var read = JsonSerializer.Deserialize(File.ReadAllText(manifest.FullName), LauncherJsonContext.Default.LaunchManifest);
-
-                return string.IsNullOrWhiteSpace(read?.HyphaVersion) ? null : read.HyphaVersion.Trim();
-            }
-            catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
-            {
-                return null;
-            }
+            return Read(manifest)?.Sha256 is { } pinned && pinned.TryGetValue(rid, out var sha256) && !string.IsNullOrWhiteSpace(sha256)
+                ? sha256.Trim()
+                : null;
         }
 
         /// <summary>Finds, or provisions, the <c>hypha</c> to start.</summary>
@@ -156,11 +156,39 @@ namespace Hypha.Launcher
                 return LaunchTarget.Missing($"{exception.Message}.", version);
             }
 
+            // Without a pinned SHA-256 there is nothing outside the release to check a download against,
+            // so no archive is trusted, not even one cached before.
+            var sha256 = ReadSha256(manifest!, rid);
+            if (sha256 is null)
+            {
+                return LaunchTarget.Missing(
+                    $"this package pins no SHA-256 for the hypha {version} archive for {rid}, so a download of it cannot be checked. "
+                    + $"Update the package, or install hypha {MinimumVersion} or later yourself and set {BinVariable} to it.",
+                    version);
+            }
+
             var cache = new CacheLayout(home, CacheLayout.ComputeInstallKey(manifest!.DirectoryName!));
 
-            return CliProvisioner.IsCached(cache, version, rid)
+            return CliProvisioner.IsCached(cache, version, rid, sha256)
                 ? LaunchTarget.Found(cache.CliExecutable(version, rid), version)
-                : LaunchTarget.Pending(version, cache);
+                : LaunchTarget.Pending(version, cache, sha256);
+        }
+
+        /// <summary>Reads a manifest.</summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <returns>The manifest, or <c>null</c> when it cannot be read.</returns>
+        private static LaunchManifest? Read(FileInfo manifest)
+        {
+            ArgumentNullException.ThrowIfNull(manifest);
+
+            try
+            {
+                return JsonSerializer.Deserialize(File.ReadAllText(manifest.FullName), LauncherJsonContext.Default.LaunchManifest);
+            }
+            catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         /// <summary>Downloads the version a <see cref="Locate"/> result still needs.</summary>
@@ -182,7 +210,7 @@ namespace Hypha.Launcher
             string? reason;
             try
             {
-                found = await this.provisioner.EnsureAsync(pending.Cache!, version, rid, cancellationToken);
+                found = await this.provisioner.EnsureAsync(pending.Cache!, version, rid, pending.Sha256!, cancellationToken);
                 reason = this.provisioner.LastFailure;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)

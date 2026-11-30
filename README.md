@@ -23,7 +23,7 @@ The plugin holds almost no logic of its own:
 - `bin/hypha-launch`: a small native launcher, committed per platform.
 - The manifests every kind of client reads, all rendered from `manifest.source.json`: `.claude-plugin/` (Claude Code), `plugin.json` and `mcp.json` (Agent Plugins: Copilot, Cursor, Codex), `gemini-extension.json` (Gemini CLI) and `packaging/mcpb/` (the Claude Desktop bundle).
 
-When a client starts it, the launcher reads the tools version `bin/hypha-launch.json` names, downloads that `hypha` from its `tools-v` release once, checks it against the release's checksums,
+When a client starts it, the launcher reads the tools version `bin/hypha-launch.json` names, downloads that `hypha` from its `tools-v` release once, checks it against the SHA-256 `bin/hypha-launch.json` pins for it,
 keeps it in `HYPHA_HOME` and hands the client over to `hypha serve`. The plugin is the tools, delivered and started for you. It is released as a `vX.Y.Z` tag, through the marketplace in
 `.claude-plugin/marketplace.json`, with the `.mcpb` bundle attached to its GitHub release.
 

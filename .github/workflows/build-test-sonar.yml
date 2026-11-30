@@ -159,6 +159,12 @@ jobs:
         # An SPDX header in the file, or an entry in REUSE.toml for a file that cannot carry one.
         uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5  # v6.0.0
 
+      - name: Check the pinned hashes are those of the published tools release
+        # A wrong one would refuse every user's first start, and the tag that carries it cannot be moved.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/check_pinned_hashes.py
+
       - name: Set up JDK 17
         uses: actions/setup-java@v6.2.0
         with:

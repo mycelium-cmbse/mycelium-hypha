@@ -25,6 +25,9 @@ namespace Hypha.Launcher.Tests
         private const string Rid = "linux-x64";
         private const string AssetName = $"hypha-{Version}-{Rid}.zip";
 
+        // A SHA-256 a package pins, for the tests that never get as far as checking one.
+        private static readonly string Pinned = new('a', 64);
+
         private DirectoryInfo workspace = null!;
         private CacheLayout cache = null!;
 
@@ -53,12 +56,12 @@ namespace Hypha.Launcher.Tests
             var executable = this.cache.CliExecutable(Version, Rid);
             executable.Directory!.Create();
             File.WriteAllText(executable.FullName, "already here");
-            File.WriteAllText(this.cache.OkMarker(Version, Rid).FullName, "deadbeef");
+            File.WriteAllText(this.cache.OkMarker(Version, Rid).FullName, Pinned);
 
             var handler = new StubHandler(_ => throw new InvalidOperationException("should not be called"));
             var provisioner = new CliProvisioner(CreateClient(handler));
 
-            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
+            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, Pinned, CancellationToken.None);
 
             Assert.That(result!.FullName, Is.EqualTo(executable.FullName));
         }
@@ -77,13 +80,13 @@ namespace Hypha.Launcher.Tests
 
             var provisioner = new CliProvisioner(CreateClient(handler));
 
-            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
+            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, sha256, CancellationToken.None);
 
             Assert.Multiple(() =>
             {
                 Assert.That(result, Is.Not.Null);
                 Assert.That(File.ReadAllText(result!.FullName), Is.EqualTo("pretend binary content"));
-                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid), Is.True);
+                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid, sha256), Is.True);
                 Assert.That(
                     File.Exists(Path.Combine(this.cache.BinDirectory(Version, Rid).FullName, AssetName + ".download")),
                     Is.False,
@@ -110,10 +113,10 @@ namespace Hypha.Launcher.Tests
 
             var provisioner = new CliProvisioner(CreateClient(handler));
 
-            await provisioner.EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
+            await provisioner.EnsureAsync(this.cache, Version, Rid, sha256, CancellationToken.None);
             var requestsAfterFirstCall = requests;
 
-            await provisioner.EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
+            await provisioner.EnsureAsync(this.cache, Version, Rid, sha256, CancellationToken.None);
 
             Assert.That(requests, Is.EqualTo(requestsAfterFirstCall), "the second call should hit IsCached, not the network");
         }
@@ -124,7 +127,7 @@ namespace Hypha.Launcher.Tests
             var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
             var provisioner = new CliProvisioner(CreateClient(handler));
 
-            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
+            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, Pinned, CancellationToken.None);
 
             Assert.Multiple(() =>
             {
@@ -139,13 +142,12 @@ namespace Hypha.Launcher.Tests
         {
             var handler = new StubHandler(_ => JsonResponse(new
             {
-                body = "no checksum table here",
                 assets = new[] { new { name = "hypha-1.2.0-osx-arm64.zip", browser_download_url = "https://example.test/other.zip" } },
             }));
 
             var provisioner = new CliProvisioner(CreateClient(handler));
 
-            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
+            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, Pinned, CancellationToken.None);
 
             Assert.Multiple(() =>
             {
@@ -156,53 +158,59 @@ namespace Hypha.Launcher.Tests
         }
 
         [Test]
-        public async Task A_matching_asset_with_no_checksum_row_is_provisioned_as_null_and_logged()
+        public async Task A_copy_cached_from_another_archive_is_not_taken_for_the_pinned_one()
         {
+            // Verified once against an archive the release held before, under the same version.
+            var executable = this.cache.CliExecutable(Version, Rid);
+            executable.Directory!.Create();
+            File.WriteAllText(executable.FullName, "from the archive the release held before");
+            File.WriteAllText(this.cache.OkMarker(Version, Rid).FullName, new string('b', 64));
+            var zipBytes = BuildZip("hypha", "the archive this package was released with");
+            var sha256 = Sha256Hex(zipBytes);
             var downloadUrl = "https://downloads.example.test/" + AssetName;
+            var handler = new StubHandler(request =>
+                request.RequestUri!.ToString().Contains("releases/tags", StringComparison.Ordinal)
+                    ? ReleaseResponse(downloadUrl, sha256)
+                    : ZipResponse(zipBytes));
 
-            var handler = new StubHandler(_ => JsonResponse(new
-            {
-                body = "the checksum table is missing entirely",
-                assets = new[] { new { name = AssetName, browser_download_url = downloadUrl } },
-            }));
-
-            var provisioner = new CliProvisioner(CreateClient(handler));
-
-            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
+            var result = await new CliProvisioner(CreateClient(handler)).EnsureAsync(this.cache, Version, Rid, sha256, CancellationToken.None);
 
             Assert.Multiple(() =>
             {
-                Assert.That(result, Is.Null);
-                Assert.That(provisioner.LastFailure, Does.Contain($"publishes no checksum for {AssetName}"));
-                this.AssertLoggedAsRefused(provisioner);
+                Assert.That(File.ReadAllText(result!.FullName), Is.EqualTo("the archive this package was released with"));
+                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid, sha256), Is.True);
+                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid, new string('b', 64)), Is.False);
             });
         }
 
         [Test]
-        public async Task A_checksum_mismatch_is_provisioned_as_null_and_the_partial_download_is_removed()
+        public async Task An_archive_replaced_in_the_release_is_refused_whatever_the_release_notes_say()
         {
-            var zipBytes = BuildZip("hypha", "tampered content, does not match the advertised checksum");
-            var wrongSha256 = new string('0', 64);
+            // The replaced archive, with the release notes edited to give its own SHA-256; the package pins
+            // the one it was released with.
+            var zipBytes = BuildZip("hypha", "an archive put in the release after the package was released");
+            var pinned = new string('0', 64);
             var downloadUrl = "https://downloads.example.test/" + AssetName;
 
             var handler = new StubHandler(request =>
                 request.RequestUri!.ToString().Contains("releases/tags", StringComparison.Ordinal)
-                    ? ReleaseResponse(downloadUrl, wrongSha256)
+                    ? ReleaseResponse(downloadUrl, Sha256Hex(zipBytes))
                     : ZipResponse(zipBytes));
 
             var provisioner = new CliProvisioner(CreateClient(handler));
 
-            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
+            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, pinned, CancellationToken.None);
 
             Assert.Multiple(() =>
             {
                 Assert.That(result, Is.Null);
-                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid), Is.False);
+                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid, pinned), Is.False);
+                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid, Sha256Hex(zipBytes)), Is.False);
                 Assert.That(
                     File.Exists(Path.Combine(this.cache.BinDirectory(Version, Rid).FullName, AssetName + ".download")),
                     Is.False,
-                    "a failed checksum must not leave the unverified archive behind");
-                Assert.That(provisioner.LastFailure, Does.Contain($"{AssetName} did not match the checksum"));
+                    "a refused archive must not be left behind");
+                Assert.That(provisioner.LastFailure, Does.Contain($"{AssetName} in the release tools-v{Version} did not match the SHA-256 this package pins"));
                 this.AssertLoggedAsRefused(provisioner);
             });
         }
@@ -213,7 +221,7 @@ namespace Hypha.Launcher.Tests
             var handler = new StubHandler(_ => throw new UnauthorizedAccessException("Access to the path is denied."));
             var provisioner = new CliProvisioner(CreateClient(handler));
 
-            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
+            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, Pinned, CancellationToken.None);
 
             Assert.Multiple(() =>
             {
@@ -243,14 +251,14 @@ namespace Hypha.Launcher.Tests
             var second = new CliProvisioner(CreateClient(new StubHandler(Respond)));
 
             var results = await Task.WhenAll(
-                Task.Run(() => first.EnsureAsync(this.cache, Version, Rid, CancellationToken.None)),
-                Task.Run(() => second.EnsureAsync(this.cache, Version, Rid, CancellationToken.None)));
+                Task.Run(() => first.EnsureAsync(this.cache, Version, Rid, sha256, CancellationToken.None)),
+                Task.Run(() => second.EnsureAsync(this.cache, Version, Rid, sha256, CancellationToken.None)));
 
             Assert.Multiple(() =>
             {
                 Assert.That(results.Select(result => result?.FullName), Is.All.EqualTo(this.cache.CliExecutable(Version, Rid).FullName));
                 Assert.That(File.ReadAllText(results[0]!.FullName), Is.EqualTo("the one copy"));
-                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid), Is.True);
+                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid, sha256), Is.True);
                 Assert.That(first.LastFailure, Is.Null);
                 Assert.That(second.LastFailure, Is.Null);
                 Assert.That(
@@ -273,12 +281,12 @@ namespace Hypha.Launcher.Tests
                     ? ReleaseResponse(downloadUrl, Sha256Hex(zipBytes))
                     : ZipResponse(zipBytes));
 
-            var result = await new CliProvisioner(CreateClient(handler)).EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
+            var result = await new CliProvisioner(CreateClient(handler)).EnsureAsync(this.cache, Version, Rid, Sha256Hex(zipBytes), CancellationToken.None);
 
             Assert.Multiple(() =>
             {
                 Assert.That(File.ReadAllText(result!.FullName), Is.EqualTo("verified"));
-                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid), Is.True);
+                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid, Sha256Hex(zipBytes)), Is.True);
             });
         }
 
@@ -297,7 +305,7 @@ namespace Hypha.Launcher.Tests
                     ? ReleaseResponse(downloadUrl, Sha256Hex(zipBytes))
                     : ZipResponse(zipBytes));
 
-            await new CliProvisioner(CreateClient(handler)).EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
+            await new CliProvisioner(CreateClient(handler)).EnsureAsync(this.cache, Version, Rid, Sha256Hex(zipBytes), CancellationToken.None);
 
             Assert.Multiple(() =>
             {
@@ -317,13 +325,13 @@ namespace Hypha.Launcher.Tests
                     : ZipResponse(zipBytes));
             var provisioner = new CliProvisioner(CreateClient(handler));
 
-            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, CancellationToken.None);
+            var result = await provisioner.EnsureAsync(this.cache, Version, Rid, Sha256Hex(zipBytes), CancellationToken.None);
 
             Assert.Multiple(() =>
             {
                 Assert.That(result, Is.Null);
                 Assert.That(provisioner.LastFailure, Does.Contain($"{AssetName} holds no hypha"));
-                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid), Is.False);
+                Assert.That(CliProvisioner.IsCached(this.cache, Version, Rid, Sha256Hex(zipBytes)), Is.False);
                 this.AssertLoggedAsRefused(provisioner);
             });
         }
@@ -342,10 +350,12 @@ namespace Hypha.Launcher.Tests
         private static HttpClient CreateClient(HttpMessageHandler handler) =>
             new(handler) { BaseAddress = new Uri("https://api.github.com/") };
 
-        private static HttpResponseMessage ReleaseResponse(string downloadUrl, string sha256) =>
+        // A release whose notes give a SHA-256 for the asset, as release.yml writes them; the launcher does
+        // not read them, so a test can make them say anything.
+        private static HttpResponseMessage ReleaseResponse(string downloadUrl, string notesSha256) =>
             JsonResponse(new
             {
-                body = $"| `{AssetName}` | {sha256} |",
+                body = $"| `{AssetName}` | {notesSha256} |",
                 assets = new[] { new { name = AssetName, browser_download_url = downloadUrl } },
             });
 

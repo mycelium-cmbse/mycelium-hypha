@@ -11,12 +11,13 @@ name: Claude Desktop bundle
 # One bundle serves every platform. A bundle's manifest can tell Windows from macOS, but not one
 # processor from another, so the dispatch script chooses the launcher, exactly as it does in a plugin.
 #
-# It runs three times over, and attaches the bundle only where a release is known to exist:
+# It runs twice over:
 #   - when a plugin tag (vX.Y.Z) is pushed, it packs the bundle and keeps it as a workflow artifact,
 #     which proves the tagged tree yields one. It attaches nothing: the plugin's release is written by
 #     hand after the tag (RELEASING.md), and a release made here would sit beside that one;
-#   - when a plugin release is published, it packs the bundle and attaches it to that release;
-#   - by hand, for a tag whose release exists, to attach the bundle again.
+#   - by hand, on the tag, once the release is written as a draft: it packs the bundle and attaches it
+#     to the draft. The release is published afterwards; releases are immutable, so nothing can be
+#     attached to one that is published.
 # The tools' tags (tools-vX.Y.Z) and releases do not start it: the bundle carries the package version,
 # not the hypha version, and downloads the hypha its bin/hypha-launch.json names on first start.
 
@@ -24,18 +25,14 @@ on:
   push:
     tags:
       - 'v*'
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: 'The plugin tag to build the bundle from, such as v3.0.0'
+        description: 'The plugin tag, such as v3.0.0: start the run on that tag too, not on a branch'
         required: true
 
 jobs:
   bundle:
-    # A tools release (tools-vX.Y.Z) is published too, and is not this workflow's.
-    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -49,10 +46,9 @@ jobs:
         id: tag
         env:
           INPUT_TAG: ${{ inputs.tag }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          tag="${INPUT_TAG:-${RELEASE_TAG:-${GITHUB_REF_NAME}}}"
+          tag="${INPUT_TAG:-${GITHUB_REF_NAME}}"
           if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
             echo "::error::'$tag' is not a plugin tag (vX.Y.Z)."
             exit 1
@@ -63,6 +59,11 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ steps.tag.outputs.tag }}
+
+      - name: Check the pinned hashes are those of the published tools release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/check_pinned_hashes.py
 
       - name: Assemble the bundle
         env:
@@ -142,8 +143,12 @@ jobs:
           set -euo pipefail
           # Never creates a release: a second one for the same tag would hold the bundle where nobody
           # looks for it.
-          if ! gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::There is no release $TAG to attach the bundle to. Write the release (RELEASING.md), which starts this workflow again."
+          if ! draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null)"; then
+            echo "::error::There is no release $TAG to attach the bundle to. Write it as a draft (RELEASING.md), then start this workflow again."
+            exit 1
+          fi
+          if [ "$draft" != "true" ]; then
+            echo "::error::The release $TAG is published, and releases are immutable: the bundle has to be attached to the draft (RELEASING.md)."
             exit 1
           fi
           gh release upload "$TAG" "hypha-${VERSION}.mcpb" --clobber

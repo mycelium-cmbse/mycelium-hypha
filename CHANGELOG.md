@@ -26,10 +26,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   provenance attestation from `actions/attest`, signed through Sigstore, naming the repository,
   workflow, commit and run. `gh attestation verify <file> --repo mycelium-cmbse/mycelium-hypha` checks
   one; the security profile, the extension's README and `RELEASING.md` say how. A bundle run started
-  by hand has to run on its tag, since its provenance names the run's commit. The launcher still
-  checks a downloaded archive only against its checksum.
+  by hand has to run on its tag, since its provenance names the run's commit. The launcher does not
+  verify the attestation of an archive it downloads.
 
 ### Changed
+- **The launcher checks the `hypha` archive against a SHA-256 pinned in the plugin** (`fixes #298`):
+  it used to check it against the table in the release's own notes, which whoever replaces the archive
+  can edit to match. `manifest.source.json` holds the hash of each `hypha-<version>-<rid>.zip`
+  (`hyphaSha256`), and blessing the manifests writes them into `bin/hypha-launch.json`. The launcher
+  refuses an archive that differs, a package that pins no hash for its platform, and a cached copy from
+  another archive. The `ChecksumTable` parser is gone, and the first-start workflow writes the hashes
+  GitHub computed for the release. `.github/scripts/check_pinned_hashes.py` compares the pinned hashes
+  with the published release's, on every pull request and when the bundle is packed.
+- **The Claude Desktop bundle is attached to the draft plugin release** (`refs #298`): releases are
+  immutable, so `desktop-bundle.yml` no longer starts when one is published; it is started by hand on the
+  tag, attaches the `.mcpb` to the draft, and refuses a published release. `RELEASING.md` step 6 says so.
 - **The VS Code extension is no longer marked as a preview** (`fixes #309`): its manifest drops the
   `preview` flag that its first Marketplace release set, so the listings on the Visual Studio
   Marketplace and Open VSX lose the Preview badge once the next extension version is published. Its
@@ -61,9 +72,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   made the same claim and no longer does.
 - **The launcher logs a refused download of `hypha`, not only a failed one** (`fixes #266`): its
   documentation said every failed download or verification is appended to `download-error.log`, but
-  only an exception was. A release with no asset for the platform, no checksum for it, a checksum
-  that does not match, or an archive without the executable was named in `hypha_status` and left
-  out of the log. Each is now logged too, as `Refused:` and the same reason.
+  only an exception was. A release with no asset for the platform, an archive that does not match its
+  SHA-256, or an archive without the executable was named in `hypha_status` and left out of the log.
+  Each is now logged too, as `Refused:` and the same reason.
 
 ## [3.1.0] - 2026-11-27
 

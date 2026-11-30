@@ -1,13 +1,14 @@
 # The launcher's first start against a published tools release, on every platform the plugin ships a
 # launcher for, as an MCP client makes it: nothing cached, so the launcher downloads the `hypha` the
-# release publishes, checks it against the checksum table in the release notes and hands over to
+# release publishes, checks it against the SHA-256 the manifest pins for it and hands over to
 # `hypha serve`; then `hypha_release_status`, an install and a query. It starts the extensionless
 # `bin/hypha-launch` every client package names, so it also checks the platform dispatch: the POSIX
 # script on macOS and Linux, `hypha-launch.exe` found from that path on Windows.
 #
 # Run it by hand after publishing a tools release, the pre-release that Step 9 verifies first among
-# them (see RELEASING.md). It sets `bin/hypha-launch.json` to the version given, in the runner's
-# checkout only, so it tests that release with the launchers committed on the branch it runs on.
+# them (see RELEASING.md). It sets `bin/hypha-launch.json` to the version given and the digests GitHub
+# computed for its archives, in the runner's checkout only, so it tests that release with the launchers
+# committed on the branch it runs on.
 name: First start
 
 on:
@@ -53,6 +54,7 @@ jobs:
         env:
           HYPHA_VERSION: ${{ inputs.hypha-version }}
           RELEASE: ${{ inputs.release }}
+          GH_TOKEN: ${{ github.token }}  # Reads the release's archives and their digests
         run: |
           set -euo pipefail
           if [[ ! "$HYPHA_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
@@ -61,7 +63,18 @@ jobs:
           if [[ ! "$RELEASE" =~ ^[0-9]{4}-[0-9]{2}(\.[0-9]+)?$ ]]; then
             echo "::error::'$RELEASE' is not a release tag"; exit 1
           fi
-          printf '{\n  "hyphaVersion": "%s"\n}\n' "$HYPHA_VERSION" > bin/hypha-launch.json
+          # The launcher starts only a package that pins a SHA-256 for its platform, so the manifest
+          # takes the hashes GitHub computed for the release's archives: this run checks the download
+          # and the first start, not where the pinned hashes come from.
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/tools-v${HYPHA_VERSION}" --jq '.assets[] | select(.name | endswith(".zip")) | "\(.name) \(.digest)"' | tr -d '\r' > digests.txt
+          test -s digests.txt  # no archives: nothing to pin
+          sha256='{}'
+          while read -r name digest; do
+            rid="${name#"hypha-${HYPHA_VERSION}-"}"
+            sha256=$(jq -c --arg rid "${rid%.zip}" --arg sha "${digest#sha256:}" '. + {($rid): $sha}' <<< "$sha256")
+          done < digests.txt
+          jq -n --arg version "$HYPHA_VERSION" --argjson sha256 "$sha256" '{hyphaVersion: $version, sha256: $sha256}' > bin/hypha-launch.json
+          cat bin/hypha-launch.json
 
       - name: First start, an install and a query
         shell: bash

@@ -36,7 +36,7 @@ namespace Hypha.Launcher.Tests
         [Test]
         public void Nothing_cached_yet_is_reported_as_not_cached()
         {
-            Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "linux-x64"), Is.False);
+            Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "linux-x64", "deadbeef"), Is.False);
         }
 
         [Test]
@@ -48,7 +48,7 @@ namespace Hypha.Launcher.Tests
             executable.Directory!.Create();
             File.WriteAllText(executable.FullName, "not really a binary");
 
-            Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "linux-x64"), Is.False);
+            Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "linux-x64", "deadbeef"), Is.False);
         }
 
         [Test]
@@ -58,7 +58,7 @@ namespace Hypha.Launcher.Tests
             marker.Directory!.Create();
             File.WriteAllText(marker.FullName, "deadbeef");
 
-            Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "linux-x64"), Is.False);
+            Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "linux-x64", "deadbeef"), Is.False);
         }
 
         [Test]
@@ -69,7 +69,7 @@ namespace Hypha.Launcher.Tests
             File.WriteAllText(executable.FullName, "pretend binary");
             File.WriteAllText(this.cache.OkMarker("1.2.0", "linux-x64").FullName, "deadbeef");
 
-            Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "linux-x64"), Is.True);
+            Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "linux-x64", "deadbeef"), Is.True);
         }
 
         [Test]
@@ -82,8 +82,8 @@ namespace Hypha.Launcher.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(CliProvisioner.IsCached(this.cache, "1.3.0", "linux-x64"), Is.False);
-                Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "win-x64"), Is.False);
+                Assert.That(CliProvisioner.IsCached(this.cache, "1.3.0", "linux-x64", "deadbeef"), Is.False);
+                Assert.That(CliProvisioner.IsCached(this.cache, "1.2.0", "win-x64", "deadbeef"), Is.False);
             });
         }
 

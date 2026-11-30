@@ -9,13 +9,8 @@ namespace Hypha.Launcher.Provisioning
     /// <summary>
     /// The parts of the GitHub Releases API response the launcher reads.
     /// </summary>
-    /// <param name="Body">
-    /// The release notes, specifically the checksum table <c>release.yml</c>'s "Record the
-    /// checksums" step writes into it, which is the only place a SHA256 for each asset is published.
-    /// </param>
     /// <param name="Assets">The files attached to the release.</param>
     public sealed record GitHubRelease(
-        [property: JsonPropertyName("body")] string? Body,
         [property: JsonPropertyName("assets")] IReadOnlyList<GitHubReleaseAsset>? Assets);
 
 }
