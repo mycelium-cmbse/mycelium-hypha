@@ -25,14 +25,20 @@ and hands the client over to `hypha serve`. The VS Code extension bundles that s
 1. **The tools**, as a full release (`tools-vX.Y.Z`): run the Release workflow, review the draft and
    publish it. Check that the five archives are attached and that the release body still holds the
    `| asset | SHA256 |` table: the launcher reads each archive's checksum from it, and refuses an archive
-   whose checksum is missing or differs. Then start the **First start** workflow with that version: on
+   whose checksum is missing or differs. Check that one archive's build provenance verifies:
+   `gh attestation verify hypha-X.Y.Z-linux-x64.zip --repo mycelium-cmbse/mycelium-hypha`. Then start
+   the **First start** workflow with that version: on
    every platform the plugin ships a launcher for, it makes the launcher's first start against the
    published release, as a client does, then an install and a query.
 2. **The plugin** (`vX.Y.Z`), naming that tools version: set `hyphaVersion` in `manifest.source.json` to
    it, with the plugin's own `version`, and follow [the steps](#steps). Run **Launcher binaries** first if
-   `Hypha.Launcher` changed, so the committed launchers are current.
+   `Hypha.Launcher` changed, so the committed launchers are current, or if a committed launcher has no
+   build provenance yet: `gh attestation verify bin/linux-x64/hypha-launch --repo mycelium-cmbse/mycelium-hypha`
+   fails for one built before the workflow attested them.
 3. **The VS Code extension**, built from the same tools tag: start *Publish VS Code extension* with that
-   version (`tools/` on the run's commit has to match the tag; the workflow checks).
+   version (`tools/` on the run's commit has to match the tag; the workflow checks). It attests each
+   VSIX before publishing; check one with
+   `gh attestation verify hypha-<target>.vsix --repo mycelium-cmbse/mycelium-hypha`.
 4. **The security and deployment profile**, once the extension is published to every registry it goes
    to (see `docs/security-profile/README.md`). Before the release, review the draft,
    `docs/security-profile/unreleased.md`, section by section against what the release changes:
@@ -43,8 +49,9 @@ and hands the client over to `hypha serve`. The VS Code extension bundles that s
      `vscode-1.0.0.md` does), and fill in everything marked "at release": the extension version and
      the commit it was published from, the tools version and tag every package's `out/cli/target.json`
      names, the .NET runtime each package carries, the SHA-256 of each VSIX and bundled executable per
-     registry and platform, and, in section 11, the plugin version with the hashes of its launcher
-     binaries and of the tools archives.
+     registry and platform, whether each VSIX passes `gh attestation verify` (the bundled executable
+     has no attestation of its own; see section 10), and, in section 11, the plugin version with the
+     hashes of its launcher binaries and of the tools archives.
    - Otherwise, point the new version at the published profile that still describes it.
    - Add the version's row to the index. Leave the draft in place for the next version.
 
@@ -117,9 +124,11 @@ A release therefore means: **bump the version, point the source at a new tag, an
    writing the release. The launchers in the bundle are the committed ones: run **Launcher binaries**
    first if `Hypha.Launcher` changed since they were built.
 6. Write the GitHub release `vX.Y.Z` and publish it. Publishing starts the same workflow again, which
-   attaches `hypha-X.Y.Z.mcpb` to the release; the workflow never creates a release itself. Check that
-   the asset is there: the README sends Claude Desktop users to it. To attach it again, start the
-   workflow by hand with the tag.
+   attests the build provenance of `hypha-X.Y.Z.mcpb` and attaches it to the release; the workflow never
+   creates a release itself. Check that the asset is there, since the README sends Claude Desktop users
+   to it, and that `gh attestation verify hypha-X.Y.Z.mcpb --repo mycelium-cmbse/mycelium-hypha`
+   accepts it. To attach it again, start the workflow by hand on the tag, not on a branch, since the
+   attestation names the commit the run is on: `gh workflow run desktop-bundle.yml --ref vX.Y.Z -f tag=vX.Y.Z`.
 
 ## Conventions
 
@@ -140,8 +149,9 @@ plugin's launcher downloads.
 Run the **Release** workflow (`workflow_dispatch`) with a SemVer version. It builds and tests the
 solution, packs `Hypha.Tools`, publishes `win-x64` / `linux-x64` / `linux-arm64` / `osx-x64` / `osx-arm64`
 self-contained single files, generates `THIRD-PARTY-NOTICES.txt` for the bundled dependency closure,
-tags `tools-vX.Y.Z` and opens a **draft** release with the archives attached and their SHA-256 in the
-body. Review the draft and publish it; leave the checksum table as it is.
+attests the build provenance of each archive and the `.nupkg`, tags `tools-vX.Y.Z` and opens a
+**draft** release with the archives attached and their SHA-256 in the body. Review the draft and publish
+it; leave the checksum table as it is.
 
 - The NuGet push is skipped with a notice when `NUGET_API_KEY` is not configured; the package is
   still attached to the release either way.
