@@ -37,12 +37,11 @@ namespace Hypha.Launcher.Tests
         public void TearDown() => this.workspace.Delete(recursive: true);
 
         [TestCase("no asset", $"the release tools-v{Version} has no {AssetName}")]
-        [TestCase("no checksum", $"the release tools-v{Version} publishes no checksum for {AssetName}")]
-        [TestCase("checksum mismatch", $"{AssetName} did not match the checksum the release tools-v{Version} publishes")]
+        [TestCase("hash mismatch", $"{AssetName} in the release tools-v{Version} did not match the SHA-256 this package pins for it")]
         [TestCase("no executable", $"{AssetName} holds no hypha.exe")]
         public async Task Each_reason_a_download_is_refused_is_what_hypha_status_says(string failing, string reason)
         {
-            var target = await this.Launcher(Respond(failing)).FindAsync(this.Package(), Rid);
+            var target = await this.Launcher(Respond(failing)).FindAsync(this.Package(failing), Rid);
             var status = FallbackServer.Answer(
                 """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"hypha_status","arguments":{}}}""",
                 target.Failure!,
@@ -63,22 +62,18 @@ namespace Hypha.Launcher.Tests
                 body = $"| `hypha-{Version}-osx-arm64.zip` | {new string('0', 64)} |",
                 assets = new[] { new { name = $"hypha-{Version}-osx-arm64.zip", browser_download_url = "https://downloads.example.test/other.zip" } },
             }),
-            "no checksum" => _ => Json(new
-            {
-                body = "the checksum table is missing entirely",
-                assets = new[] { new { name = AssetName, browser_download_url = DownloadUrl } },
-            }),
-            "checksum mismatch" => request => request.RequestUri!.ToString().Contains("releases/tags", StringComparison.Ordinal)
+            "hash mismatch" => request => request.RequestUri!.ToString().Contains("releases/tags", StringComparison.Ordinal)
                 ? Json(new
                 {
-                    body = $"| `{AssetName}` | {new string('0', 64)} |",
+                    // Its own hash in the notes, as someone who replaced it would edit them; the package pins another.
+                    body = $"| `{AssetName}` | {Convert.ToHexStringLower(SHA256.HashData(Zip("hypha.exe")))} |",
                     assets = new[] { new { name = AssetName, browser_download_url = DownloadUrl } },
                 })
                 : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip("hypha.exe")) },
             "no executable" => request => request.RequestUri!.ToString().Contains("releases/tags", StringComparison.Ordinal)
                 ? Json(new
                 {
-                    body = $"| `{AssetName}` | {Convert.ToHexStringLower(SHA256.HashData(Zip("readme.txt")))} |",
+                    body = "the launcher does not read the notes",
                     assets = new[] { new { name = AssetName, browser_download_url = DownloadUrl } },
                 })
                 : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip("readme.txt")) },
@@ -103,10 +98,14 @@ namespace Hypha.Launcher.Tests
             return stream.ToArray();
         }
 
-        private DirectoryInfo Package()
+        // The package pins the archive's own SHA-256, except where the test replaces the archive.
+        private DirectoryInfo Package(string failing)
         {
+            var pinned = failing == "no executable" ? Convert.ToHexStringLower(SHA256.HashData(Zip("readme.txt"))) : new string('0', 64);
             var bin = Directory.CreateDirectory(Path.Combine(this.workspace.FullName, "plugin", "bin"));
-            File.WriteAllText(Path.Combine(bin.FullName, LaunchManifest.FileName), $$"""{"hyphaVersion": "{{Version}}"}""");
+            File.WriteAllText(
+                Path.Combine(bin.FullName, LaunchManifest.FileName),
+                $$$"""{"hyphaVersion": "{{{Version}}}", "sha256": {"{{{Rid}}}": "{{{pinned}}}"}}""");
 
             return bin;
         }

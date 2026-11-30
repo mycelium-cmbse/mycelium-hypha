@@ -89,12 +89,16 @@ namespace Hypha.Launcher.Provisioning
             return client;
         }
 
-        /// <summary>Whether the CLI for this version/RID is already cached and verified.</summary>
+        /// <summary>Whether the CLI for this version/RID is already cached, verified against the pinned SHA-256.</summary>
         /// <param name="cache">The cache to look in.</param>
         /// <param name="version">The CLI version.</param>
         /// <param name="rid">The runtime identifier the build targets.</param>
-        /// <returns><c>true</c> when both the executable and its <c>.ok</c> marker exist.</returns>
-        public static bool IsCached(CacheLayout cache, string version, string rid)
+        /// <param name="expectedSha256">The SHA-256 the package pins for the archive, as hexadecimal in either case.</param>
+        /// <returns>
+        /// <c>true</c> when the executable exists and its <c>.ok</c> marker records that SHA-256: a copy verified
+        /// against another archive, such as one the release held before, is not taken for this one.
+        /// </returns>
+        public static bool IsCached(CacheLayout cache, string version, string rid, string expectedSha256)
         {
             var executable = cache.CliExecutable(version, rid);
             var marker = cache.OkMarker(version, rid);
@@ -102,38 +106,54 @@ namespace Hypha.Launcher.Provisioning
             executable.Refresh();
             marker.Refresh();
 
-            return executable.Exists && marker.Exists;
+            if (!executable.Exists || !marker.Exists)
+            {
+                return false;
+            }
+
+            try
+            {
+                return string.Equals(File.ReadAllText(marker.FullName).Trim(), expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
         }
 
         /// <summary>
         /// Ensures the CLI is cached, downloading it if necessary.
         /// </summary>
         /// <remarks>
-        /// Every failure is appended to <see cref="CacheLayout.DownloadErrorLog"/>, and named by
-        /// <see cref="LastFailure"/>: a download that fails, and a release or archive that is refused
-        /// (no asset for the platform, no checksum for it, a checksum that does not match, or no
-        /// executable in the archive).
+        /// The archive is checked against the SHA-256 the package pins, not against anything the release itself
+        /// says, so an archive replaced in the release afterwards is refused. Every failure is appended to
+        /// <see cref="CacheLayout.DownloadErrorLog"/>, and named by <see cref="LastFailure"/>: a download that
+        /// fails, and a release or archive that is refused (no asset for the platform, an archive that does not
+        /// match the pinned SHA-256, or no executable in the archive).
         /// </remarks>
         /// <param name="cache">The cache the CLI is provisioned into.</param>
         /// <param name="version">The CLI version, whose <c>tools-v&lt;version&gt;</c> release is downloaded.</param>
         /// <param name="rid">The runtime identifier the build targets.</param>
+        /// <param name="expectedSha256">The SHA-256 the package pins for the archive, as hexadecimal in either case.</param>
         /// <param name="cancellationToken">Cancels the download.</param>
         /// <returns>The cached executable, or <c>null</c> when it could not be provisioned.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="cache"/> is <c>null</c>.</exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="version"/> or <paramref name="rid"/> is <c>null</c>, empty or white space.
+        /// <paramref name="version"/>, <paramref name="rid"/> or <paramref name="expectedSha256"/> is <c>null</c>,
+        /// empty or white space.
         /// </exception>
         public async Task<FileInfo?> EnsureAsync(
-            CacheLayout cache, string version, string rid, CancellationToken cancellationToken)
+            CacheLayout cache, string version, string rid, string expectedSha256, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(cache);
             ArgumentException.ThrowIfNullOrWhiteSpace(version);
             ArgumentException.ThrowIfNullOrWhiteSpace(rid);
+            ArgumentException.ThrowIfNullOrWhiteSpace(expectedSha256);
 
             var executable = cache.CliExecutable(version, rid);
             this.LastFailure = null;
 
-            if (IsCached(cache, version, rid))
+            if (IsCached(cache, version, rid, expectedSha256))
             {
                 return executable;
             }
@@ -155,12 +175,6 @@ namespace Hypha.Launcher.Provisioning
                 if (asset?.BrowserDownloadUrl is not { Length: > 0 } downloadUrl)
                 {
                     return this.Refuse(cache, $"the release tools-v{version} has no {assetName}");
-                }
-
-                var expectedSha256 = ChecksumTable.Find(release!.Body, assetName);
-                if (expectedSha256 is null)
-                {
-                    return this.Refuse(cache, $"the release tools-v{version} publishes no checksum for {assetName}");
                 }
 
                 // Downloaded and extracted beside the cache under a name of its own, then renamed into place:
@@ -185,7 +199,7 @@ namespace Hypha.Launcher.Provisioning
 
                     if (!VerifySha256(archivePath, expectedSha256))
                     {
-                        return this.Refuse(cache, $"{assetName} did not match the checksum the release tools-v{version} publishes");
+                        return this.Refuse(cache, $"{assetName} in the release tools-v{version} did not match the SHA-256 this package pins for it");
                     }
 
                     await ZipFile.ExtractToDirectoryAsync(
@@ -211,7 +225,7 @@ namespace Hypha.Launcher.Provisioning
                     // to skip the network on every later run.
                     await File.WriteAllTextAsync(Path.Combine(staging.FullName, cache.OkMarker(version, rid).Name), expectedSha256, cancellationToken);
 
-                    return this.MoveIntoPlace(staging, binDirectory, cache, version, rid);
+                    return this.MoveIntoPlace(staging, binDirectory, cache, version, rid, expectedSha256);
                 }
                 finally
                 {
@@ -238,13 +252,14 @@ namespace Hypha.Launcher.Provisioning
         /// <param name="cache">The cache.</param>
         /// <param name="version">The CLI version.</param>
         /// <param name="rid">The runtime identifier.</param>
+        /// <param name="expectedSha256">The SHA-256 the package pins for the archive.</param>
         /// <returns>The cached executable.</returns>
         /// <exception cref="IOException">The cache holds a folder that is neither verified nor removable.</exception>
-        private FileInfo MoveIntoPlace(DirectoryInfo staging, DirectoryInfo binDirectory, CacheLayout cache, string version, string rid)
+        private FileInfo MoveIntoPlace(DirectoryInfo staging, DirectoryInfo binDirectory, CacheLayout cache, string version, string rid, string expectedSha256)
         {
             var executable = cache.CliExecutable(version, rid);
 
-            if (!IsCached(cache, version, rid))
+            if (!IsCached(cache, version, rid, expectedSha256))
             {
                 // Left by an interrupted run before the rename was used; never a verified one.
                 binDirectory.Refresh();
@@ -257,7 +272,7 @@ namespace Hypha.Launcher.Provisioning
                 {
                     staging.MoveTo(binDirectory.FullName);
                 }
-                catch (IOException) when (IsCached(cache, version, rid))
+                catch (IOException) when (IsCached(cache, version, rid, expectedSha256))
                 {
                     // Another launcher renamed its own verified copy into place first; that one serves.
                 }

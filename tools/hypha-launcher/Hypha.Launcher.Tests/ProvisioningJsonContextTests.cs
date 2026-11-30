@@ -11,7 +11,7 @@ namespace Hypha.Launcher.Tests
     public class ProvisioningJsonContextTests
     {
         [Test]
-        public void GitHubRelease_reads_the_body_and_assets()
+        public void GitHubRelease_reads_the_assets_and_ignores_the_rest()
         {
             var release = JsonSerializer.Deserialize(
                 """
@@ -23,8 +23,7 @@ namespace Hypha.Launcher.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(release!.Body, Is.EqualTo("checksum table"));
-                Assert.That(release.Assets, Has.Count.EqualTo(1));
+                Assert.That(release!.Assets, Has.Count.EqualTo(1));
                 Assert.That(release.Assets![0].Name, Is.EqualTo("hypha-1.2.0-win-x64.zip"));
                 Assert.That(release.Assets[0].BrowserDownloadUrl, Is.EqualTo("https://example.test/a.zip"));
             });

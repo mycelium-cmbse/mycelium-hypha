@@ -151,6 +151,62 @@ namespace Hypha.Launcher.Tests
         }
 
         [Test]
+        public void A_package_that_pins_no_hash_for_the_platform_starts_nothing_not_even_a_cached_copy()
+        {
+            var bin = this.Package("1.6.0");
+            var home = Path.Combine(this.workspace.FullName, "home");
+            this.environment[HomeFolder.EnvironmentVariable] = home;
+            var cached = new CacheLayout(new DirectoryInfo(home), "unused").CliExecutable("1.6.0", "linux-x64");
+            Directory.CreateDirectory(cached.DirectoryName!);
+            File.WriteAllText(cached.FullName, string.Empty);
+            File.WriteAllText(Path.Combine(cached.DirectoryName!, ".ok"), "sha");
+
+            var target = this.Launcher(Unreachable()).Locate(bin, "linux-x64");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(target.Executable, Is.Null);
+                Assert.That(target.NeedsDownload, Is.False);
+                Assert.That(target.Version, Is.EqualTo("1.6.0"));
+                Assert.That(target.Failure, Does.Contain("pins no SHA-256").And.Contain("linux-x64").And.Contain("HYPHA_BIN"));
+            });
+        }
+
+        [Test]
+        public void A_copy_cached_from_another_archive_is_downloaded_again()
+        {
+            var bin = this.Package("1.6.0");
+            var home = Path.Combine(this.workspace.FullName, "home");
+            this.environment[HomeFolder.EnvironmentVariable] = home;
+            var cached = new CacheLayout(new DirectoryInfo(home), "unused").CliExecutable("1.6.0", "win-x64");
+            Directory.CreateDirectory(cached.DirectoryName!);
+            File.WriteAllText(cached.FullName, string.Empty);
+            File.WriteAllText(Path.Combine(cached.DirectoryName!, ".ok"), "the SHA-256 of another archive");
+
+            var target = this.Launcher(Unreachable()).Locate(bin, "win-x64");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(target.Executable, Is.Null);
+                Assert.That(target.NeedsDownload, Is.True);
+                Assert.That(target.Sha256, Is.EqualTo("sha"));
+            });
+        }
+
+        [TestCase("""{"hyphaVersion": "1.6.0", "sha256": {"win-x64": " ABC "}}""", "win-x64", "ABC")]
+        [TestCase("""{"hyphaVersion": "1.6.0", "sha256": {"win-x64": " "}}""", "win-x64", null)]
+        [TestCase("""{"hyphaVersion": "1.6.0", "sha256": {"win-x64": "ABC"}}""", "linux-x64", null)]
+        [TestCase("""{"hyphaVersion": "1.6.0"}""", "win-x64", null)]
+        [TestCase("{ not json", "win-x64", null)]
+        public void The_hash_pinned_for_a_platform_is_read_from_the_manifest(string json, string rid, string? expected)
+        {
+            var manifest = new FileInfo(Path.Combine(this.workspace.FullName, LaunchManifest.FileName));
+            File.WriteAllText(manifest.FullName, json);
+
+            Assert.That(Launch.ReadSha256(manifest, rid), Is.EqualTo(expected));
+        }
+
+        [Test]
         public async Task A_download_that_fails_says_why_and_how_to_fix_it()
         {
             var bin = this.Package("1.6.0");
@@ -283,7 +339,9 @@ namespace Hypha.Launcher.Tests
         private DirectoryInfo Package(string version)
         {
             var bin = Directory.CreateDirectory(Path.Combine(this.workspace.FullName, "plugin", "bin"));
-            File.WriteAllText(Path.Combine(bin.FullName, LaunchManifest.FileName), $$"""{"hyphaVersion": "{{version}}"}""");
+            File.WriteAllText(
+                Path.Combine(bin.FullName, LaunchManifest.FileName),
+                $$$"""{"hyphaVersion": "{{{version}}}", "sha256": {"win-x64": "sha"}}""");
 
             return bin;
         }

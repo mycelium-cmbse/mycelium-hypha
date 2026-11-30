@@ -157,7 +157,9 @@ namespace Hypha.Launcher.Tests
         private DirectoryInfo Package()
         {
             var bin = Directory.CreateDirectory(Path.Combine(this.workspace.FullName, "plugin", "bin"));
-            File.WriteAllText(Path.Combine(bin.FullName, LaunchManifest.FileName), $$"""{"hyphaVersion": "{{Version}}"}""");
+            File.WriteAllText(
+                Path.Combine(bin.FullName, LaunchManifest.FileName),
+                $$$"""{"hyphaVersion": "{{{Version}}}", "sha256": {"{{{Rid}}}": "{{{new string('a', 64)}}}"}}""");
 
             return bin;
         }

@@ -1,3 +1,10 @@
 {
-  "hyphaVersion": "2.1.0"
+  "hyphaVersion": "2.1.0",
+  "sha256": {
+    "win-x64": "704f375e067f4b8780546ebee26502cde1c61b1ecb14256e7ca62a913d66ac97",
+    "linux-x64": "f78607d159d8a1840925b9f48bda6ff412825eca210239ec34dfc7d5273eef70",
+    "linux-arm64": "19eb757e81c748f2635b9530db2f017fce69b2ad9b5f2b78da151c2c5132c3be",
+    "osx-x64": "b958c7531e944abc1fbb1b9c5ac7e508a521d72637967a3d40747768658fdd58",
+    "osx-arm64": "5375b9d0ae2533183b0e94dfaa37b9d2f0b2b8b822b087a0fdfa2058ae7ea8de"
+  }
 }

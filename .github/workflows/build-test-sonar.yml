@@ -159,6 +159,12 @@ jobs:
         # An SPDX header in the file, or an entry in REUSE.toml for a file that cannot carry one.
         uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5  # v6.0.0
 
+      - name: Check the pinned hashes are those of the published tools release
+        # A wrong one would refuse every user's first start, and the tag that carries it cannot be moved.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/check_pinned_hashes.py
+
       - name: Set up JDK 17
         uses: actions/setup-java@v6.2.0
         with:
@@ -211,7 +217,7 @@ jobs:
         run: |
           dotnet tool install --global dotnet-sonarscanner --version 12.0.0
           dotnet tool install --global dotnet-coverage --version 18.12.0
-          dotnet sonarscanner begin /k:"mycelium-cmbse_mycelium-hypha" /o:"mycelium-cmbse" /d:sonar.token="$SONAR_TOKEN" /d:sonar.host.url="https://sonarcloud.io" /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml /d:sonar.python.coverage.reportPaths="tools/spec-extract/coverage.xml" /d:sonar.python.version="3.12" /d:sonar.test.inclusions="**/spec-extract/tests/**/*" /d:sonar.coverage.exclusions="extensions/vscode/scripts/**"
+          dotnet sonarscanner begin /k:"mycelium-cmbse_mycelium-hypha" /o:"mycelium-cmbse" /d:sonar.token="$SONAR_TOKEN" /d:sonar.host.url="https://sonarcloud.io" /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml /d:sonar.python.coverage.reportPaths="tools/spec-extract/coverage.xml,.github/scripts/coverage.xml" /d:sonar.python.version="3.12" /d:sonar.test.inclusions="**/spec-extract/tests/**/*,.github/scripts/test_*.py" /d:sonar.coverage.exclusions="extensions/vscode/scripts/**"
 
       - name: Build
         run: dotnet build mycelium-hypha.slnx --no-restore --no-incremental /p:ContinuousIntegrationBuild=true
@@ -232,6 +238,10 @@ jobs:
         env:
           PYTHONPATH: src
         run: pytest --cov=spec_extract --cov-report=xml
+
+      - name: Test the workflow scripts and compute coverage
+        # first_start.py has no unit tests: the First start workflow runs it.
+        run: pytest .github/scripts --cov=check_pinned_hashes --cov-report=xml:.github/scripts/coverage.xml
 
       - name: Assert the tests wrote nothing
         # Generation is `hypha generate`'s job; the tests verify. One of them regenerates the whole

@@ -75,8 +75,13 @@ namespace Hypha.Tools.Tests
                     },
                 }),
 
-                // The hypha the launcher downloads and starts: the tools' version line, not the package's.
-                [Launcher] = Text(new JsonObject { ["hyphaVersion"] = Copy(source, "hyphaVersion") }),
+                // The hypha the launcher downloads and starts: the tools' version line, not the package's, and
+                // the SHA-256 of each of its archives, which the launcher checks the download against.
+                [Launcher] = Text(new JsonObject
+                {
+                    ["hyphaVersion"] = Copy(source, "hyphaVersion"),
+                    ["sha256"] = Copy(source, "hyphaSha256"),
+                }),
 
                 // Agent Plugins 1.0: a closed schema, so no displayName, and the servers in a file of their own.
                 [AgentPlugin] = Text(new JsonObject

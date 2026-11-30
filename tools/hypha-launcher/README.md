@@ -19,10 +19,16 @@ extension in `gemini-extension.json` and the Claude Desktop bundle, which carrie
   start the `.exe` from the extensionless path on Windows.
 - **The matching `hypha`.** `bin/hypha-launch.json` names the `hypha` version the package starts. The
   launcher downloads `hypha-<version>-<rid>.zip` from the `tools-v<version>` release once, checks it
-  against the checksum table in the release notes, keeps it in `HYPHA_HOME/bin/<version>/<rid>/`, and
+  against the SHA-256 `bin/hypha-launch.json` pins for that platform, keeps it in
+  `HYPHA_HOME/bin/<version>/<rid>/`, and
   runs `hypha serve` on the same standard input and output, passing on any arguments it was given.
   Each download goes into a folder of its own and is renamed into place once verified, so two clients
   starting at once neither write into one folder together nor overwrite a `hypha` that is running.
+- **The trust anchor is the package, not the release.** The hashes are pinned in the package's reviewed
+  and tagged commit, so an archive replaced in the release afterwards, with its notes edited to match, is
+  refused; a package that pins none for the platform starts nothing; and a copy cached from another
+  archive is downloaded again. A `hypha` named by `HYPHA_BIN` is the user's choice and is not checked.
+  The pinned hash says nothing of who built the archive: its build provenance does.
 - **The first start does not keep the client waiting.** A client gives a server a limited time to
   answer, and the first download can take longer, so the launcher answers at once, downloads
   meanwhile (`hypha_status` says so), then starts `hypha serve`, replays the client's `initialize` to
