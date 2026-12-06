@@ -27,6 +27,7 @@
     <PackageReference Include="Handlebars.Net" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
     <PackageReference Include="uml4net.Extensions" />
     <PackageReference Include="uml4net.xmi" />
   </ItemGroup>
