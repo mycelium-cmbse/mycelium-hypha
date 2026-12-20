@@ -7,6 +7,7 @@ namespace Hypha.Knowledge.Tests
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
+    using System.Text.RegularExpressions;
 
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Grammar;
@@ -179,6 +180,146 @@ namespace Hypha.Knowledge.Tests
                 .ToList();
 
             Assert.That(declared, Is.EqualTo(new[] { "ScalarValues", "ScalarValues::Boolean" }));
+        }
+
+        [TestCase("analysis def", "analysis")]
+        [TestCase("verification def", "verification")]
+        public void A_case_kind_the_grammar_spells_with_one_word_declares_its_definition_and_usages(
+            string definitionKeyword, string usageKeyword)
+        {
+            // The shape of AnalysisCases.sysml and VerificationCases.sysml.
+            var text = $$"""
+                standard library package Cases {
+                    abstract {{definitionKeyword}} TheCase {
+                        subject subj;
+                        attribute result;
+                        abstract {{usageKeyword}} subCases : TheCase[0..*] :> subcases;
+                    }
+                    abstract {{usageKeyword}} theCases : TheCase[0..*] nonunique :> cases;
+                }
+                """;
+
+            var declarations = this.scanner.Scan(text, SysmlAttributeForms, ReservedWords)
+                .ToDictionary(declaration => declaration.QualifiedName, declaration => declaration.Kind);
+
+            Assert.That(declarations, Is.EqualTo(new Dictionary<string, string>
+            {
+                ["Cases"] = "standard library package",
+                ["Cases::TheCase"] = definitionKeyword,
+                ["Cases::TheCase::subj"] = "subject",
+                ["Cases::TheCase::result"] = "attribute",
+                ["Cases::TheCase::subCases"] = usageKeyword,
+                ["Cases::theCases"] = usageKeyword,
+            }));
+        }
+
+        [Test]
+        public void A_reference_and_a_message_are_declared_by_ref_and_message()
+        {
+            const string text = """
+                package P {
+                    part def Part {
+                        ref self : Part :>> Item::self;
+                        ref item carried;
+                    }
+                    abstract message messages : Message[0..*] nonunique :> transfers { }
+                }
+                """;
+
+            var declarations = this.scanner.Scan(text, ["part def", "item"], ReservedWords)
+                .ToDictionary(declaration => declaration.QualifiedName, declaration => declaration.Kind);
+
+            Assert.That(declarations, Is.EqualTo(new Dictionary<string, string>
+            {
+                ["P"] = "package",
+                ["P::Part"] = "part def",
+                ["P::Part::self"] = "ref",
+                ["P::Part::carried"] = "item",
+                ["P::messages"] = "message",
+            }));
+        }
+
+        [Test]
+        public void An_end_declares_the_name_after_it_unless_a_keyword_further_on_declares_the_end()
+        {
+            // The first two from Connections.sysml and CausationConnections.sysml, the third from
+            // Occurrences.kerml: a name followed by another declaring keyword is the end's cross
+            // feature, and the keyword declares the end itself.
+            const string text = """
+                package P {
+                    connection def C {
+                        end source : Anything :>> BinaryLinkObject::source;
+                        end theCauses [*] occurrence theCause :> causes :>> source {
+                            attribute a;
+                        }
+                        end withinBoth subsets coincident feature thatOccurrence redefines largerOccurrence;
+                        end feature plain;
+                    }
+                }
+                """;
+
+            var declarations = this.scanner.Scan(text, ["connection def", "occurrence", "attribute"], ReservedWords)
+                .ToDictionary(declaration => declaration.QualifiedName, declaration => declaration.Kind);
+
+            Assert.That(declarations, Is.EqualTo(new Dictionary<string, string>
+            {
+                ["P"] = "package",
+                ["P::C"] = "connection def",
+                ["P::C::source"] = "end",
+                ["P::C::theCause"] = "occurrence",
+                ["P::C::theCause::a"] = "attribute",
+                ["P::C::thatOccurrence"] = "feature",
+                ["P::C::plain"] = "feature",
+            }));
+        }
+
+        [Test]
+        public void Every_keyword_the_real_sysml_grammar_declares_a_definition_or_usage_with_is_recognised()
+        {
+            const string tag = "2026-05";
+            var layout = Repository.Layout!;
+            var grammar = layout.Grammar(tag, "SysML-textual-bnf.kebnf");
+            var index = layout.MetamodelIndex(tag);
+
+            if (!grammar.Exists || !index.Exists)
+            {
+                Assert.Ignore($"the SysML grammar or the metamodel index of {tag} is not there");
+                return;
+            }
+
+            var grammarText = File.ReadAllText(grammar.FullName);
+            var parser = new GrammarParser();
+            var reserved = parser.ReservedKeywords(grammarText);
+            var forms = new SurfaceForms()
+                .Index(new KnowledgeReader().ReadElements(index).Elements.Select(element => element.Name))
+                .Forms.Values;
+
+            // The keywords written directly before a production's declaration part. 'perform' names an
+            // existing action rather than declaring one, and a bare 'def' only follows a prefix
+            // (individual, or a #-extension), so neither declares the name after it.
+            var notDeclaring = new HashSet<string>(StringComparer.Ordinal) { "perform", "def" };
+            var keywordPhrases = parser.Parse(grammarText)
+                .Where(production => (production.Produces ?? production.Name) is var built
+                    && (built.EndsWith("Definition", StringComparison.Ordinal)
+                        || built.EndsWith("Usage", StringComparison.Ordinal)))
+                .SelectMany(production => Regex.Matches(
+                    production.Body,
+                    @"((?:'[a-z]+'\s*)+)\??\s*\(?\s*(?:[A-Z][A-Za-z]*Declaration|Usage|Definition)\b"))
+                .Select(match => string.Join(' ', Regex
+                    .Matches(match.Groups[1].Value, "'([a-z]+)'")
+                    .Select(word => word.Groups[1].Value)))
+                .Where(phrase => !notDeclaring.Contains(phrase))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            Assert.That(keywordPhrases, Has.Count.GreaterThan(30));
+
+            var missed = keywordPhrases
+                .Where(phrase => !this.scanner.Scan($"package P {{ {phrase} x {{ }} }}", forms, reserved)
+                    .Any(declaration => declaration.QualifiedName == "P::x"))
+                .ToList();
+
+            Assert.That(missed, Is.Empty);
         }
 
         [Test]
