@@ -1141,7 +1141,7 @@ namespace Hypha.Knowledge.Query
         }
 
         /// <summary>One clause of the KerML or SysML specification, with its verbatim text.</summary>
-        /// <param name="document">The specification: <c>kerml</c> or <c>sysml2</c>.</param>
+        /// <param name="document">The specification: one of <see cref="ReleaseStatus.AllSpecificationDocuments"/>.</param>
         /// <param name="clause">The clause number, such as <c>7.4.2</c>, or an annex clause such as <c>A.3</c>; case is ignored.</param>
         /// <param name="tag">The release, or <c>null</c> for the default.</param>
         /// <returns>
@@ -1151,8 +1151,8 @@ namespace Hypha.Knowledge.Query
         /// how to generate it.
         /// </returns>
         /// <exception cref="ArgumentException">
-        /// <paramref name="document"/> is not <c>kerml</c> or <c>sysml2</c>, or <paramref name="clause"/> is
-        /// <c>null</c>, empty or white space.
+        /// <paramref name="document"/> is not one of <see cref="ReleaseStatus.AllSpecificationDocuments"/>, or
+        /// <paramref name="clause"/> is <c>null</c>, empty or white space.
         /// </exception>
         /// <exception cref="KnowledgeLookupException">
         /// The release is not installed, has no default, or its specification index or page is invalid.
@@ -1171,7 +1171,7 @@ namespace Hypha.Knowledge.Query
                 release,
                 $"release {release}",
                 SpecificationCommand(release),
-                SpecificationUnavailable(release),
+                SpecificationUnavailable(release, document),
                 file => this.Ground(Provenance.Normative, release, file));
         }
 
@@ -1189,7 +1189,10 @@ namespace Hypha.Knowledge.Query
         /// has that name. Grounded as
         /// <see cref="Provenance.Derived"/>, since the ranking is this library's, with the release's
         /// knowledge folder as the source. The model library, the specification text and the worked
-        /// examples are searched when they have been generated.
+        /// examples are searched when they have been generated; the SysML v1 to v2 Transformation only
+        /// when <paramref name="kind"/> is <see cref="HyphaAddress.Transformation"/>.
+        /// <see cref="QueryResult{T}.Unavailable"/>, with no hits, when <paramref name="kind"/> names a
+        /// specification whose text has not been generated.
         /// </returns>
         /// <exception cref="ArgumentException">
         /// <paramref name="text"/> is <c>null</c>, empty or white space, <paramref name="kind"/> is not a
@@ -1243,7 +1246,11 @@ namespace Hypha.Knowledge.Query
                     new HyphaAddress(release, HyphaAddress.Examples, entry.Key), entry.Value.Source, entry.Value.Name, true)));
             }
 
-            foreach (var document in new[] { HyphaAddress.Kerml, HyphaAddress.Sysml }.Where(document => kind is null || kind == document))
+            // A search that names a specification says when its text is missing; one that names none
+            // searches what there is.
+            string? unavailable = null;
+
+            foreach (var document in SearchedDocuments(kind))
             {
                 var specification = this.specifications.ReadIndex(
                     this.layout.SpecificationCatalog(release, document), SpecificationCommand(release));
@@ -1252,6 +1259,10 @@ namespace Hypha.Knowledge.Query
                 {
                     candidates.AddRange(specification.Entries.Select(entry => (
                         new HyphaAddress(release, document, entry.Key), entry.Key, entry.Value.Title, true)));
+                }
+                else if (kind is not null)
+                {
+                    unavailable = SpecificationUnavailable(release, document);
                 }
             }
 
@@ -1269,7 +1280,8 @@ namespace Hypha.Knowledge.Query
                 .Take(limit)
                 .ToList();
 
-            return new(hits, new Grounding(Provenance.Derived, release, this.Relative(this.layout.Knowledge(release).FullName)));
+            return new(
+                hits, new Grounding(Provenance.Derived, release, this.Relative(this.layout.Knowledge(release).FullName)), unavailable);
         }
 
         /// <summary>
@@ -1277,7 +1289,10 @@ namespace Hypha.Knowledge.Query
         /// and line breaks.
         /// </summary>
         /// <param name="text">The word or phrase to look for.</param>
-        /// <param name="document">Only this specification, <c>kerml</c> or <c>sysml2</c>, or <c>null</c> for both.</param>
+        /// <param name="document">
+        /// Only this specification, one of <see cref="ReleaseStatus.AllSpecificationDocuments"/>, or <c>null</c>
+        /// for the language's, <see cref="ReleaseStatus.SpecificationDocuments"/>.
+        /// </param>
         /// <param name="limit">The most clauses returned, from 1 to <see cref="MaxSearchHits"/>.</param>
         /// <param name="tag">The release, or <c>null</c> for the default.</param>
         /// <returns>
@@ -1310,7 +1325,7 @@ namespace Hypha.Knowledge.Query
 
             var release = this.Release(tag);
             var wanted = CollapseWhiteSpace(text);
-            var wantedDocuments = ReleaseStatus.SpecificationDocuments.Where(candidate => document is null || candidate == document).ToList();
+            var wantedDocuments = SearchedDocuments(document).ToList();
             var matches = new List<SpecificationMatch>();
             var searched = 0;
 
@@ -1354,7 +1369,7 @@ namespace Hypha.Knowledge.Query
 
             if (searched == 0)
             {
-                return new(null, grounding, SpecificationUnavailable(release));
+                return new(null, grounding, SpecificationUnavailable(release, document));
             }
 
             IReadOnlyList<SpecificationMatch> ranked = matches
@@ -1482,14 +1497,14 @@ namespace Hypha.Knowledge.Query
                         : this.Resolved(address, entry.Name, this.layout.Examples(release), entry.File, Provenance.Model);
                 }
 
-                case HyphaAddress.Kerml or HyphaAddress.Sysml:
+                case HyphaAddress.Kerml or HyphaAddress.Sysml or HyphaAddress.Transformation:
                 {
                     var index = this.layout.SpecificationCatalog(release, address.Kind);
                     var specification = this.specifications.ReadIndex(index, SpecificationCommand(release));
 
                     if (specification is null)
                     {
-                        return new(null, this.Ground(Provenance.Normative, release, index), SpecificationUnavailable(release));
+                        return new(null, this.Ground(Provenance.Normative, release, index), SpecificationUnavailable(release, address.Kind));
                     }
 
                     return specification.TryFind(address.Name, out var number, out var entry)
@@ -1680,17 +1695,29 @@ namespace Hypha.Knowledge.Query
                 || string.Equals(reference.Association, owner, StringComparison.Ordinal));
 
         /// <summary>Checks a specification name.</summary>
-        /// <param name="document">The specification, which must be <c>kerml</c> or <c>sysml2</c>.</param>
-        /// <exception cref="ArgumentException"><paramref name="document"/> is neither.</exception>
+        /// <param name="document">The specification, which must be one of <see cref="ReleaseStatus.AllSpecificationDocuments"/>.</param>
+        /// <exception cref="ArgumentException"><paramref name="document"/> is none of them.</exception>
         private static void CheckDocument(string document)
         {
-            if (!ReleaseStatus.SpecificationDocuments.Contains(document, StringComparer.Ordinal))
+            if (!ReleaseStatus.AllSpecificationDocuments.Contains(document, StringComparer.Ordinal))
             {
                 throw new ArgumentException(
-                    $"'{document}' is not a specification; use one of {string.Join(", ", ReleaseStatus.SpecificationDocuments)}.",
+                    $"'{document}' is not a specification; use one of {string.Join(", ", ReleaseStatus.AllSpecificationDocuments)}.",
                     nameof(document));
             }
         }
+
+        /// <summary>The specifications a search reads.</summary>
+        /// <param name="asked">The document or kind asked for, or <c>null</c> for none in particular.</param>
+        /// <returns>
+        /// The one asked for, or none when it is not a specification; the language's when none is asked for. The
+        /// SysML v1 to v2 Transformation is read only when asked for: its mapping rules name the language's
+        /// elements in nearly every clause, and would crowd out what the language says about them.
+        /// </returns>
+        private static IEnumerable<string> SearchedDocuments(string? asked) =>
+            asked is null
+                ? ReleaseStatus.SpecificationDocuments
+                : ReleaseStatus.AllSpecificationDocuments.Where(document => string.Equals(document, asked, StringComparison.Ordinal));
 
         /// <summary>The command that generates a release's specification text.</summary>
         /// <param name="release">The release.</param>
@@ -1699,10 +1726,19 @@ namespace Hypha.Knowledge.Query
 
         /// <summary>Why a release has no specification text, and how to generate it.</summary>
         /// <param name="release">The release.</param>
+        /// <param name="document">The specification asked for, or <c>null</c> for the language's.</param>
         /// <returns>The reason, naming the commands to run.</returns>
-        private static string SpecificationUnavailable(string release) =>
-            $"The specification text of release {release} has not been generated. It needs the OMG specification "
-            + $"PDFs: run 'hypha fetch --tag {release}', then '{SpecificationCommand(release)}'.";
+        private static string SpecificationUnavailable(string release, string? document)
+        {
+            // A release can hold the language's text and not this one, so it is named. Such a release is in
+            // use already, and adding this text to it must not make it the default.
+            var (text, fetch) = document == ReleaseStatus.TransformationDocument
+                ? ("text of the SysML v1 to v2 Transformation (SysML v2 Part 2)", $"hypha fetch --tag {release} --no-default")
+                : ("specification text", $"hypha fetch --tag {release}");
+
+            return $"The {text} of release {release} has not been generated. It needs the OMG specification "
+                   + $"PDFs: run '{fetch}', then '{SpecificationCommand(release)}'.";
+        }
 
         /// <summary>The metaclass of a given name, or <c>null</c> when the graph has none.</summary>
         /// <param name="graph">The metamodel graph.</param>

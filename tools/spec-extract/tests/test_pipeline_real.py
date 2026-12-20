@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Starion Group S.A.
 # SPDX-License-Identifier: Apache-2.0
-"""End-to-end smoke test against the real KerML PDF (skips when the git-ignored PDF is absent).
+"""End-to-end smoke test against the real PDFs (skips when a git-ignored PDF is absent).
 
 Asserts structural properties only (never OMG text), so nothing copyrighted enters the repo.
 """
@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from conftest import require_pdfs
+from conftest import TRANSFORMATION_PDF, require_pdfs, specs_dir
+from spec_extract.markdown import clause_filename
 from spec_extract.model import Clause
 from spec_extract.pipeline import DocMeta, extract_document, write_clauses
 
@@ -63,3 +64,24 @@ def test_the_informative_annex_is_informative_throughout(kerml_clauses: list[Cla
 
     assert annex
     assert not any(clause.is_normative for clause in annex)
+
+
+def test_the_transformation_keeps_its_clauses_and_the_labels_of_its_template(
+    repo_root: Path, installed_tags: list[str]
+) -> None:
+    pdfs = [specs_dir(repo_root, tag) / TRANSFORMATION_PDF for tag in installed_tags]
+    pdf = next((path for path in pdfs if path.is_file()), None)
+    if pdf is None:
+        pytest.skip(f"OMG spec PDF not present (git-ignored): {TRANSFORMATION_PDF}")
+
+    clauses = extract_document(pdf, DocMeta("SysMLTransformation", "2.0", "sysml2-transformation"))
+
+    titles = {clause.number: clause.title for clause in clauses}
+    assert len(titles) == len(clauses)
+    assert len({clause_filename(clause) for clause in clauses}) == len(clauses)
+    assert titles["1"] == "Scope"
+    assert titles["7"] == "Mappings"
+    # Nearly every mapping clause has both, so a filter that takes them for page chrome loses them all.
+    sources = sum("Mapping Source" in clause.text for clause in clauses)
+    assert sources > len(clauses) / 2
+    assert sum("Mapping Target" in clause.text for clause in clauses) == sources

@@ -22,8 +22,10 @@ Clause text is generated per upstream release tag (`YYYY-MM`).
 
 ## Tools
 
-The two language specifications are the `document` values `kerml` (KerML 1.0) and `sysml2`
-(SysML v2.0).
+The language specifications are the `document` values `kerml` (KerML) and `sysml2` (SysML v2 Part 1).
+`sysml2-transformation` is SysML v2 Part 2, the SysML v1 to v2 Transformation: how a SysML v1 model maps
+to v2, not what v2 means. Use it only for questions about that mapping. No element is linked to its
+clauses, and a search reads it only when it is named.
 
 - `hypha_spec` with the `question`:
 
@@ -35,7 +37,8 @@ The two language specifications are the `document` values `kerml` (KerML 1.0) an
 - `hypha_search_spec` with `text` (and optionally `document`): the clauses whose text says a word or
   phrase, those that say it most first, each with an excerpt. An excerpt is **not a quotation**: read
   the clause with `hypha_spec` before quoting it.
-- `hypha_search` with `text` and `kind: "kerml"` or `kind: "sysml2"`: a clause by its number or title.
+- `hypha_search` with `text` and `kind: "kerml"`, `kind: "sysml2"` or `kind: "sysml2-transformation"`: a
+  clause by its number or title.
 - `hypha_syntax` with `question: "cross-reference"` and `element`: the clauses that treat a metamodel
   element, such as `PartUsage`. Each clause names its `document`, its `clause` number, its
   `provenance` and the `method` that found it.
@@ -58,13 +61,15 @@ The specification text is generated locally from the user's own copy of the OMG 
 shipped (OMG licensing forbids redistributing it). Do not simply refuse. Degrade in this order:
 
 1. **Name the governing clause** from `hypha_syntax` `cross-reference` for the element. That works
-   without the text, since a cross-reference holds clause numbers only.
+   without the text, since a cross-reference holds clause numbers only. For `sysml2-transformation` there
+   is none, and a language clause does not answer a question about the mapping: go to step 3.
 2. Say plainly that you are giving a clause **reference**, not a quotation, and give its provenance:
    a clause the grammar states (`MODEL`, method `grammar-clause`) or one matched on its title
    (`DERIVED`, method `exact-title-match`).
 3. Tell the user how to unlock the verbatim text: installing the release again with
    `hypha_install_release` (`includeSpecifications` left on) downloads the PDFs and extracts their
-   text; ask first, as it takes minutes (the `version-management` skill). Outside a client with that
+   text; ask first, as it takes minutes (the `version-management` skill). Pass `makeDefault: false` for a
+   release that is not the default, which adding its text should not change. Outside a client with that
    tool, pass on what `unavailable` says, with its commands as written.
 
 Never invent or paraphrase the wording of a clause you cannot read. A pointer to the right clause is

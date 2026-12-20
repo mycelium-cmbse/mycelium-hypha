@@ -710,6 +710,7 @@ namespace Hypha.Knowledge.Tests
         [TestCase("hypha://2026-05/kerml/7.4.2", "2026-05", "kerml", "7.4.2")]
         [TestCase("hypha://2026-05/examples/sysml-src-examples-vehicle-example-vehicle", "2026-05", "examples", "sysml-src-examples-vehicle-example-vehicle")]
         [TestCase("hypha://2026-05/sysml2/8.3.6.3", "2026-05", "sysml2", "8.3.6.3")]
+        [TestCase("hypha://2026-05/sysml2-transformation/7.8.2", "2026-05", "sysml2-transformation", "7.8.2")]
         [TestCase("hypha://2026-05/kerml/a/b", "2026-05", "kerml", "a/b")]
         [TestCase("hypha://2026-05/metamodel/A%20B", "2026-05", "metamodel", "A B")]
         [TestCase("hypha://2026-05/metamodel/%A", "2026-05", "metamodel", "%A")]

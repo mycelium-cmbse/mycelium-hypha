@@ -4,7 +4,7 @@
 namespace Hypha.Knowledge.Query
 {
     /// <summary>One clause of a specification, with its verbatim text.</summary>
-    /// <param name="Document">The specification, as the knowledge keys it: <c>kerml</c>, <c>sysml2</c>, or <c>api</c>.</param>
+    /// <param name="Document">The specification, as the knowledge keys it: <c>kerml</c>, <c>sysml2</c>, <c>sysml2-transformation</c> or <c>api</c>.</param>
     /// <param name="Clause">The clause number, such as <c>7.4.2</c>.</param>
     /// <param name="Title">The clause title.</param>
     /// <param name="Pages">The pages of the PDF the clause spans.</param>

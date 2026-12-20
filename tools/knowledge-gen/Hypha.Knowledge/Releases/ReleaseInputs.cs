@@ -35,6 +35,7 @@ namespace Hypha.Knowledge.Releases
         [
             "doc/1-Kernel_Modeling_Language.pdf",
             "doc/2a-OMG_Systems_Modeling_Language.pdf",
+            "doc/2b-SysML_v1_to_v2_Transformation.pdf",
             "doc/3-Systems_Modeling_API_and_Services.pdf",
         ];
 

@@ -264,7 +264,10 @@ That is a deliberate difference from `move-window`, not a smaller version of it:
 `hypha fetch --tag <release>` downloads the OMG specification PDFs **by default** now: a fully local
 install needs everything, and downloading them is a plain HTTP call with no toolchain implication.
 Pass `--no-specs` to skip them. They land in the git-ignored `sources/<tag>/specs/` and must never be
-committed. *Quoting* their text (`knowledge/<tag>/spec/`) is `hypha generate`'s `spec` artifact (see
+committed. They include SysML v2 Part 2, the SysML v1 to v2 Transformation (the specification
+`sysml2-transformation`), which is optional: a release fetched before hypha asked for it is complete
+without it, and fetching and generating it again adds it. Searches read it only when it is named, and no
+cross-reference links to it. *Quoting* their text (`knowledge/<tag>/spec/`) is `hypha generate`'s `spec` artifact (see
 [`tools/spec-extract`](../spec-extract/README.md)), which needs neither Python nor a maintainer source
 checkout of its own any more: it fetches and caches `uv`, which resolves or fetches a matching Python
 itself. The one remaining way spec-citation degrades to naming a clause rather than quoting it is `uv`

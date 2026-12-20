@@ -38,14 +38,17 @@ namespace Hypha.Knowledge.Query
         /// <summary>A clause of the KerML specification, by number.</summary>
         public const string Kerml = "kerml";
 
-        /// <summary>A clause of the SysML specification, by number.</summary>
+        /// <summary>A clause of the SysML v2 specification's Part 1, the language, by number.</summary>
         public const string Sysml = "sysml2";
+
+        /// <summary>A clause of the SysML v2 specification's Part 2, the SysML v1 to v2 Transformation, by number.</summary>
+        public const string Transformation = Layout.ReleaseStatus.TransformationDocument;
 
         /// <summary>The kind of a worked example the release ships, named by its page.</summary>
         public const string Examples = "examples";
 
         /// <summary>Gets every kind an address may name.</summary>
-        public static IReadOnlyList<string> Kinds { get; } = [Metamodel, ModelLibrary, Kerml, Sysml, Examples];
+        public static IReadOnlyList<string> Kinds { get; } = [Metamodel, ModelLibrary, Kerml, Sysml, Transformation, Examples];
 
         /// <summary>Reads an address.</summary>
         /// <param name="text">The address, such as <c>hypha://2026-05/metamodel/PartUsage</c>.</param>

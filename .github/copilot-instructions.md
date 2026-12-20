@@ -47,5 +47,5 @@ VS Code extension (`extensions/vscode/`): `npm test` (clean, tsc, `node --test o
 ## Knowledge-base shape (what the skills consume)
 
 - `knowledge/<tag>/metamodel/elements/<Name>.md`: one file per metaclass, with an **Inherited features** table giving the full effective feature set (do not re-walk generalizations); `index.md`/`index.json` resolve names.
-- `knowledge/<tag>/spec/{kerml,sysml2}/<clause>.md`: verbatim clause text with front matter, plus an index.
+- `knowledge/<tag>/spec/{kerml,sysml2,sysml2-transformation}/<clause>.md`: verbatim clause text with front matter, plus an index.
 - `knowledge/<tag>/textual-notation/`: `grammar-{kerml,sysml,graphical}.md` (productions grouped by clause, with the metaclass built and features populated), `index.md` keyword reference, and `examples/` that are byte-exact copies of `sources/<tag>/textual/` models.

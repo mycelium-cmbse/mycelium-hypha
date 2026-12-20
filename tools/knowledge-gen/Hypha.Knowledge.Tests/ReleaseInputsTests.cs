@@ -33,6 +33,14 @@ namespace Hypha.Knowledge.Tests
         ];
 
         [Test]
+        public void Both_parts_of_the_SysML_specification_are_fetched()
+        {
+            Assert.That(
+                ReleaseInputs.SpecificationPdfs,
+                Does.Contain("doc/2a-OMG_Systems_Modeling_Language.pdf").And.Contain("doc/2b-SysML_v1_to_v2_Transformation.pdf"));
+        }
+
+        [Test]
         public void Selects_the_grammar_but_not_its_rendering()
         {
             var selected = ReleaseInputs.SelectTextual(Tree);

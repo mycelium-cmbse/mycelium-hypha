@@ -286,7 +286,9 @@ namespace Hypha.Tools.Commands
                 question => Node(question.Knowledge.Keyword(question.Get(word)!, question.Get(keywordGrammar), question.Tag)),
                 word, keywordGrammar);
 
-            var document = Required("--document", "The specification: kerml or sysml2.");
+            var document = Required(
+                "--document",
+                "The specification: kerml or sysml2. sysml2-transformation is accepted, but no element is linked to its clauses.");
             var clause = Required("--clause", "The clause number, such as 8.3.6.");
             var subclauses = Flag("--include-subclauses", "Include the clauses below it.");
             this.Verb(this, "elements-in-clause", "The elements a specification clause treats", Release,
@@ -302,7 +304,7 @@ namespace Hypha.Tools.Commands
         /// <summary>Adds the verbs that read the specification text, search and resolve addresses.</summary>
         private void AddTextVerbs()
         {
-            var document = Required("--document", "The specification: kerml or sysml2.");
+            var document = Required("--document", "The specification: kerml, sysml2 or sysml2-transformation.");
             var clause = Required("--clause", "The clause number, such as 7.4.2, or A.3 for an annex.");
             this.Verb(this, "clause", "One clause of the KerML or SysML specification, with its verbatim text", Release,
                 question => Node(question.Knowledge.Clause(question.Get(document)!, question.Get(clause)!, question.Tag)),
@@ -320,7 +322,7 @@ namespace Hypha.Tools.Commands
                 text, kind, limit);
 
             var phrase = Required("--text", "The word or phrase to look for in the clause text, ignoring case and line breaks.");
-            var specification = Optional("--document", "Only this specification: kerml or sysml2.");
+            var specification = Optional("--document", "Only this specification: kerml, sysml2 or sysml2-transformation (searched only when named).");
             var clauses = new Option<int>("--limit")
             {
                 Description = $"The most clauses returned, from 1 to {KnowledgeQuery.MaxSearchHits}.",

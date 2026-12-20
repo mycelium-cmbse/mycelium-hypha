@@ -3,8 +3,8 @@
 """Regenerate the specification clause knowledge base for every installed release.
 
 Running pytest with the OMG PDFs present under ``sources/<tag>/specs/`` populates
-``knowledge/<tag>/spec/{kerml,sysml2}/``, and with the API PDF under ``sources/api/<version>/specs/``,
-``knowledge/api/<version>/spec/``; without them it skips.
+``knowledge/<tag>/spec/{kerml,sysml2,sysml2-transformation}/``, and with the API PDF under
+``sources/api/<version>/specs/``, ``knowledge/api/<version>/spec/``; without them it skips.
 
 The clause text is git-ignored (OMG terms) and is the only thing this pipeline produces. The
 cross-references that used to be written here moved to ``Hypha.Knowledge.CrossReferences``; see
@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from conftest import require_api_pdf, require_pdfs
+from conftest import TRANSFORMATION_PDF, require_api_pdf, require_pdfs, specs_dir
 from spec_extract.pipeline import DocMeta, extract_document, write_clauses, write_index, write_index_json
 
 
@@ -27,6 +27,9 @@ def test_regenerates_spec_knowledge_base(repo_root: Path, installed_tags: list[s
             (kerml_pdf, DocMeta("KerML", "1.0", "kerml")),
             (sysml_pdf, DocMeta("SysML", "2.0", "sysml2")),
         ]
+        transformation = specs_dir(repo_root, tag) / TRANSFORMATION_PDF
+        if transformation.is_file():
+            targets.append((transformation, DocMeta("SysMLTransformation", "2.0", "sysml2-transformation")))
 
         for pdf_path, meta in targets:
             clauses = extract_document(pdf_path, meta)
