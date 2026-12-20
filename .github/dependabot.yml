@@ -38,6 +38,14 @@ updates:
     groups:
       nuget:
         update-types: [minor, patch]
+    ignore:
+      # Every project targets net10.0. Version 11 of the Microsoft.Extensions packages, and of the
+      # Serilog adapter that follows their major version, belongs to .NET 11; move them by hand,
+      # together with the target framework and the workflows' dotnet-version.
+      - dependency-name: "Microsoft.Extensions.*"
+        versions: [">= 11.0.0"]
+      - dependency-name: "Serilog.Extensions.Logging"
+        versions: [">= 11.0.0"]
 
   # The VS Code extension's development dependencies; nothing from node_modules ships in the VSIX.
   - package-ecosystem: npm
