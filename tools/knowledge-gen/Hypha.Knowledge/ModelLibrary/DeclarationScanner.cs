@@ -149,7 +149,10 @@ namespace Hypha.Knowledge.ModelLibrary
             var tokens = Tokenize(modelText);
 
             var declarations = new List<LibraryDeclaration>();
-            var scope = new List<(int Depth, string Name)>();
+            // A body no declaration opened is named after the feature its statement redefines. A
+            // null name marks any other such body (an expression's): what is declared inside it is
+            // not a member of the scope around it, so nothing is recorded until it closes.
+            var scope = new List<(int Depth, string? Name)>();
             var depth = 0;
             var index = 0;
 
@@ -160,7 +163,10 @@ namespace Hypha.Knowledge.ModelLibrary
                 switch (token.Kind)
                 {
                     case TokenKind.OpenBrace:
+                        var insideUnnamed = scope.Count > 0 && scope[^1].Name is null;
+                        var bodyName = insideUnnamed ? null : RedefinedName(tokens, index);
                         depth++;
+                        scope.Add((depth, bodyName));
                         index++;
                         continue;
 
@@ -195,8 +201,10 @@ namespace Hypha.Knowledge.ModelLibrary
                                 }
 
                                 index = SkipToBodyOrStatementEnd(tokens, index, out var opensBody);
+                                var unnamedBody = scope.Count > 0 && scope[^1].Name is null;
 
-                                if (opensBody || !RequiresBodyToDeclare.Contains(match.Value.Keyword))
+                                if (!unnamedBody
+                                    && (opensBody || !RequiresBodyToDeclare.Contains(match.Value.Keyword)))
                                 {
                                     var qualifiedName = scope.Count == 0
                                         ? name
@@ -208,7 +216,7 @@ namespace Hypha.Knowledge.ModelLibrary
                                 if (opensBody)
                                 {
                                     depth++;
-                                    scope.Add((depth, name));
+                                    scope.Add((depth, unnamedBody ? null : name));
                                 }
 
                                 continue;
@@ -305,7 +313,9 @@ namespace Hypha.Knowledge.ModelLibrary
         /// own identification (<c>(isSufficient ?= 'all')? Identification</c>, repeated across
         /// <c>ClassifierDeclaration</c>, <c>FeatureDeclaration</c> and the anonymous connector/binding/
         /// succession forms). Unlike every other reserved word, it is a prefix flag on the name that
-        /// follows, not a sign that there is no name at all.
+        /// follows, not a sign that there is no name at all. A short name (<c>&lt;isq&gt;</c>, the
+        /// grammar's <c>'&lt;' declaredShortName '&gt;' declaredName?</c>) is skipped too: the name
+        /// after it is the one returned, and the short name only when no name follows it.
         /// </remarks>
         private static string? ReadDeclaredName(
             IReadOnlyList<Token> tokens,
@@ -319,9 +329,19 @@ namespace Hypha.Knowledge.ModelLibrary
                 index++;
             }
 
+            string? shortName = null;
+            if (index + 2 < tokens.Count
+                && tokens[index] is { Kind: TokenKind.Other, Text: "<" }
+                && tokens[index + 1].Kind is TokenKind.Word or TokenKind.Quoted
+                && tokens[index + 2] is { Kind: TokenKind.Other, Text: ">" })
+            {
+                shortName = tokens[index + 1].Text;
+                index += 3;
+            }
+
             if (index >= tokens.Count)
             {
-                return null;
+                return shortName;
             }
 
             var token = tokens[index];
@@ -338,6 +358,68 @@ namespace Hypha.Knowledge.ModelLibrary
             {
                 index++;
                 return token.Text;
+            }
+
+            return shortName;
+        }
+
+        /// <summary>
+        /// The name of the body that the <c>{</c> at <paramref name="brace"/> opens when no declaration
+        /// opened it: the feature its statement redefines (<c>ref port :&gt;&gt; participant { ... }</c>,
+        /// <c>attribute redefines Item::self { ... }</c>), since a redefinition without a name of its own
+        /// takes the name of the feature it redefines, the last segment of a qualified one.
+        /// </summary>
+        /// <param name="tokens">The model's tokens.</param>
+        /// <param name="brace">The index of the <c>{</c>.</param>
+        /// <returns>
+        /// The redefined feature's name, or <c>null</c> for any other body, such as an expression's,
+        /// whose declarations are not members of the scope around it.
+        /// </returns>
+        private static string? RedefinedName(IReadOnlyList<Token> tokens, int brace)
+        {
+            var start = brace;
+            while (start > 0
+                && tokens[start - 1].Kind is not (TokenKind.OpenBrace or TokenKind.CloseBrace or TokenKind.Semicolon))
+            {
+                start--;
+            }
+
+            for (var position = start; position < brace; position++)
+            {
+                int target;
+                if (tokens[position] is { Kind: TokenKind.Word, Text: "redefines" })
+                {
+                    target = position + 1;
+                }
+                else if (position + 2 < brace
+                    && tokens[position] is { Kind: TokenKind.Other, Text: ":" }
+                    && tokens[position + 1] is { Kind: TokenKind.Other, Text: ">" }
+                    && tokens[position + 2] is { Kind: TokenKind.Other, Text: ">" })
+                {
+                    target = position + 3;
+                }
+                else
+                {
+                    continue;
+                }
+
+                string? name = null;
+                while (target < brace && tokens[target].Kind is TokenKind.Word or TokenKind.Quoted)
+                {
+                    name = tokens[target].Text;
+
+                    if (target + 2 < brace
+                        && tokens[target + 1] is { Kind: TokenKind.Other, Text: ":" }
+                        && tokens[target + 2] is { Kind: TokenKind.Other, Text: ":" })
+                    {
+                        target += 3;
+                        continue;
+                    }
+
+                    break;
+                }
+
+                return name;
             }
 
             return null;

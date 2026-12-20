@@ -274,6 +274,95 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public void What_an_expression_body_declares_is_not_a_member_of_the_scope_around_it()
+        {
+            // The shape of TradeStudies.sysml: the parameter of an anonymous expression, and a
+            // redefinition inside it, belong to the expression, which has no name to index them under.
+            const string text = """
+                package P {
+                    calc def T {
+                        return chosen : Anything = alternatives->selectOne {in ref a { attribute inner; }
+                            attribute :>> z { attribute q; }
+                            ref b;
+                        };
+                        attribute after;
+                    }
+                }
+                """;
+
+            var declared = this.scanner.Scan(text, SysmlAttributeForms, ReservedWords)
+                .Select(declaration => declaration.QualifiedName)
+                .ToList();
+
+            Assert.That(declared, Is.EqualTo(new[] { "P", "P::T", "P::T::after" }));
+        }
+
+        [Test]
+        public void A_redefinition_body_is_named_after_the_feature_it_redefines()
+        {
+            // From Ports.sysml and Interfaces.sysml: a redefinition without a name of its own takes the
+            // name of the feature it redefines, the last segment of a qualified one.
+            const string text = """
+                package P {
+                    port def Port {
+                        ref :>> outgoingTransfersFromSelf : MessageTransfer [*] {
+                            end ref source;
+                        }
+                        ref port :>> participant : Port [2..*] { ref thisParticipant :>> self; }
+                        attribute redefines Item::self { attribute x; }
+                        attribute after;
+                    }
+                }
+                """;
+
+            var declarations = this.scanner
+                .Scan(text, ["port def", "port", "attribute"], [.. ReservedWords, "redefines"])
+                .ToDictionary(declaration => declaration.QualifiedName, declaration => declaration.Kind);
+
+            Assert.That(declarations, Is.EqualTo(new Dictionary<string, string>
+            {
+                ["P"] = "package",
+                ["P::Port"] = "port def",
+                ["P::Port::outgoingTransfersFromSelf::source"] = "ref",
+                ["P::Port::participant::thisParticipant"] = "ref",
+                ["P::Port::self::x"] = "attribute",
+                ["P::Port::after"] = "attribute",
+            }));
+        }
+
+        [Test]
+        public void A_short_name_before_the_name_does_not_hide_the_declaration()
+        {
+            // From USCustomaryUnits.sysml, ISQBase.sysml and StandardViewDefinitions.sysml; a
+            // declaration with only a short name is indexed under it.
+            const string text = """
+                standard library package <USCU> USCustomaryUnits {
+                    attribute <ac> 'acre' : AreaUnit;
+                    attribute <isq> 'International System of Quantities' : SystemOfQuantities {
+                        attribute L : LengthValue[1];
+                    }
+                    attribute def <gv> GeneralView { }
+                    attribute <only> { attribute member; }
+                }
+                """;
+
+            var declared = this.scanner.Scan(text, SysmlAttributeForms, ReservedWords)
+                .Select(declaration => declaration.QualifiedName)
+                .ToList();
+
+            Assert.That(declared, Is.EqualTo(new[]
+            {
+                "USCustomaryUnits",
+                "USCustomaryUnits::acre",
+                "USCustomaryUnits::International System of Quantities",
+                "USCustomaryUnits::International System of Quantities::L",
+                "USCustomaryUnits::GeneralView",
+                "USCustomaryUnits::only",
+                "USCustomaryUnits::only::member",
+            }));
+        }
+
+        [Test]
         public void Every_keyword_the_real_sysml_grammar_declares_a_definition_or_usage_with_is_recognised()
         {
             const string tag = "2026-05";

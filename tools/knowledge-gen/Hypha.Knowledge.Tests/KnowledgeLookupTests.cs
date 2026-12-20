@@ -289,6 +289,51 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public void A_member_of_a_redefinition_body_is_found_under_the_feature_it_redefines()
+        {
+            this.Write(
+                "model-library/index.json",
+                """
+                {
+                  "schemaVersion": "1.0.0",
+                  "tag": "2026-09",
+                  "counts": { "files": 1, "declarations": 3 },
+                  "declarations": {
+                    "Ports": { "kind": "standard library package", "file": "packages/Ports.md", "source": "Ports.sysml" },
+                    "Ports::Port": { "kind": "port def", "file": "packages/Ports.md", "source": "Ports.sysml" },
+                    "Ports::Port::outgoingTransfersFromSelf::source": { "kind": "ref", "file": "packages/Ports.md", "source": "Ports.sysml" }
+                  }
+                }
+                """);
+            this.Write(
+                "model-library/packages/Ports.md",
+                """
+                ```sysml
+                standard library package Ports {
+                    port def Port {
+                        ref :>> incomingTransfersToSelf {
+                            end ref source;
+                        }
+                        ref :>> Port::outgoingTransfersFromSelf : MessageTransfer [*] {
+                            end ref source;
+                        }
+                    }
+                }
+                ```
+                """);
+
+            var result = this.lookup.Lookup(
+                new LookupRequest(KnowledgeKind.ModelLibrary, "Ports::Port::outgoingTransfersFromSelf::source"));
+
+            // Not the same-named end of the sibling redefinition above it.
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.DeclarationLine, Is.EqualTo(8));
+                Assert.That(result.Content, Does.StartWith("            end ref source;"));
+            });
+        }
+
+        [Test]
         public void An_explicit_start_line_wins_over_the_declaration()
         {
             var result = this.lookup.Lookup(new LookupRequest(KnowledgeKind.ModelLibrary, "ScalarValues::Real", StartLine: 1));
