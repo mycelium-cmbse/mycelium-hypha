@@ -289,6 +289,172 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public void A_member_of_a_redefinition_body_is_found_under_the_feature_it_redefines()
+        {
+            this.Write(
+                "model-library/index.json",
+                """
+                {
+                  "schemaVersion": "1.0.0",
+                  "tag": "2026-09",
+                  "counts": { "files": 1, "declarations": 3 },
+                  "declarations": {
+                    "Ports": { "kind": "standard library package", "file": "packages/Ports.md", "source": "Ports.sysml" },
+                    "Ports::Port": { "kind": "port def", "file": "packages/Ports.md", "source": "Ports.sysml" },
+                    "Ports::Port::outgoingTransfersFromSelf::source": { "kind": "ref", "file": "packages/Ports.md", "source": "Ports.sysml" }
+                  }
+                }
+                """);
+            this.Write(
+                "model-library/packages/Ports.md",
+                """
+                ```sysml
+                standard library package Ports {
+                    port def Port {
+                        ref :>> incomingTransfersToSelf {
+                            end ref source;
+                        }
+                        ref :>> Port::outgoingTransfersFromSelf : MessageTransfer [*] {
+                            end ref source;
+                        }
+                    }
+                }
+                ```
+                """);
+
+            var result = this.lookup.Lookup(
+                new LookupRequest(KnowledgeKind.ModelLibrary, "Ports::Port::outgoingTransfersFromSelf::source"));
+
+            // Not the same-named end of the sibling redefinition above it.
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.DeclarationLine, Is.EqualTo(8));
+                Assert.That(result.Content, Does.StartWith("            end ref source;"));
+            });
+        }
+
+        [Test]
+        public void A_member_of_a_scope_with_only_a_short_name_is_found_in_that_scope()
+        {
+            this.Write(
+                "model-library/packages/P.md",
+                """
+                ```sysml
+                package P {
+                    part def A {
+                        attribute member;
+                    }
+                    attribute <only> {
+                        attribute member;
+                    }
+                }
+                ```
+                """);
+            this.WriteLibrary(
+                ("P", "package"),
+                ("P::A", "part def"),
+                ("P::A::member", "attribute"),
+                ("P::only", "attribute"),
+                ("P::only::member", "attribute"));
+
+            var member = this.lookup.Lookup(new LookupRequest(KnowledgeKind.ModelLibrary, "P::only::member"));
+            var scope = this.lookup.Lookup(new LookupRequest(KnowledgeKind.ModelLibrary, "P::only"));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(member.DeclarationLine, Is.EqualTo(7));
+                Assert.That(scope.DeclarationLine, Is.EqualTo(6));
+            });
+        }
+
+        [Test]
+        public void A_member_of_a_body_that_refers_to_a_feature_is_found_under_that_feature()
+        {
+            this.Write(
+                "model-library/packages/P.md",
+                """
+                ```sysml
+                package P {
+                    part def Vehicle {
+                        perform Actions::other { attribute load; }
+                        perform Actions::providePower {
+                            attribute load;
+                        }
+                    }
+                }
+                ```
+                """);
+            this.WriteLibrary(
+                ("P", "package"),
+                ("P::Vehicle", "part def"),
+                ("P::Vehicle::providePower::load", "attribute"));
+
+            var result = this.lookup.Lookup(
+                new LookupRequest(KnowledgeKind.ModelLibrary, "P::Vehicle::providePower::load"));
+
+            Assert.That(result.DeclarationLine, Is.EqualTo(6));
+        }
+
+        [TestCase(
+            "ref :>> A::other { attribute m; }",
+            "ref :>> A::first, B::second {",
+            "P::D::first::m",
+            TestName = "A member of a body that redefines several features is found under the first")]
+        [TestCase(
+            "attribute :>> 'other factors' { attribute m; }",
+            "attribute :>> 'unit factors' {",
+            "P::D::unit factors::m",
+            TestName = "A member of a body that redefines a quoted feature is found under it")]
+        [TestCase(
+            "exhibit states.other { attribute m; }",
+            "exhibit states.running {",
+            "P::D::running::m",
+            TestName = "A member of a body that refers to a chain is found under its last feature")]
+        public void A_member_of_a_named_body_is_found_next_to_a_same_named_member_of_a_sibling(
+            string sibling, string opening, string qualifiedName)
+        {
+            this.Write(
+                "model-library/packages/P.md",
+                $$"""
+                ```sysml
+                package P {
+                    part def D {
+                        {{sibling}}
+                        {{opening}}
+                            attribute m;
+                        }
+                    }
+                }
+                ```
+                """);
+            this.WriteLibrary(("P", "package"), ("P::D", "part def"), (qualifiedName, "attribute"));
+
+            var result = this.lookup.Lookup(new LookupRequest(KnowledgeKind.ModelLibrary, qualifiedName));
+
+            Assert.That(result.DeclarationLine, Is.EqualTo(6));
+        }
+
+        [Test]
+        public void A_declaration_with_only_a_short_name_is_not_found_at_a_short_name_followed_by_a_name()
+        {
+            this.Write(
+                "model-library/packages/P.md",
+                """
+                ```sysml
+                package P {
+                    attribute <m> mass;
+                    attribute <m>;
+                }
+                ```
+                """);
+            this.WriteLibrary(("P", "package"), ("P::mass", "attribute"), ("P::m", "attribute"));
+
+            var result = this.lookup.Lookup(new LookupRequest(KnowledgeKind.ModelLibrary, "P::m"));
+
+            Assert.That(result.DeclarationLine, Is.EqualTo(4));
+        }
+
+        [Test]
         public void An_explicit_start_line_wins_over_the_declaration()
         {
             var result = this.lookup.Lookup(new LookupRequest(KnowledgeKind.ModelLibrary, "ScalarValues::Real", StartLine: 1));

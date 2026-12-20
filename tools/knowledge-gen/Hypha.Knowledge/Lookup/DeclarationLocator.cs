@@ -29,9 +29,9 @@ namespace Hypha.Knowledge.Lookup
     ///   <item>the last segment has to follow the keyword the index recorded for it.</item>
     /// </list>
     /// Between a keyword and its name, <c>all</c> (<c>feature all x</c>) and a short name
-    /// (<c>attribute &lt;m&gt; mass</c>) are allowed. The declaration scanner skips <c>all</c>; it does
-    /// not index short-named declarations today, so the short name only matters for an index that
-    /// carries them.
+    /// (<c>attribute &lt;m&gt; mass</c>) are allowed, as the declaration scanner skips both. A scope
+    /// the index has no entry for is matched by name, which for a redefinition without a name of its
+    /// own is the name of the feature it redefines.
     /// When the nesting cannot be followed, the segments are searched for in order regardless of
     /// depth; when even that fails, the caller starts at the top of the page.
     /// </remarks>
@@ -305,30 +305,52 @@ namespace Hypha.Knowledge.Lookup
 
         /// <summary>
         /// The name preceded by the keyword that declares it (optionally with <c>all</c> or a short
-        /// name in between), or the bare name without a keyword.
+        /// name in between), the same keyword followed by the name as a short name only
+        /// (<c>attribute &lt;only&gt; { ... }</c>, which the declaration scanner indexes under it), or
+        /// the bare name without a keyword.
         /// </summary>
         /// <param name="name">The declared name, quoted or not.</param>
         /// <param name="keyword">
         /// The keyword the index recorded for the declaration; empty or whitespace to match the bare name.
         /// </param>
         /// <returns>The compiled pattern.</returns>
-        private static Regex Declared(string name, string keyword) =>
-            Pattern(
-                string.IsNullOrWhiteSpace(keyword)
-                    ? NamePattern(name)
-                    : $@"(?<![\w]){KeywordPattern(keyword)}\s+(?:all\s+)?(?:<[^>]*>\s*)?{NamePattern(name)}");
+        private static Regex Declared(string name, string keyword)
+        {
+            if (string.IsNullOrWhiteSpace(keyword))
+            {
+                return Pattern(NamePattern(name));
+            }
+
+            var escaped = Regex.Escape(name.Trim('\''));
+
+            return Pattern(
+                $@"(?<![\w]){KeywordPattern(keyword)}\s+(?:all\s+)?"
+                + $@"(?:(?:<[^>]*>\s*)?{NamePattern(name)}|<\s*(?:'{escaped}'|{escaped})\s*>(?!\s*(?:'|\w)))");
+        }
 
         /// <summary>
         /// An enclosing scope the index has no keyword for: its name, but not where a relationship
-        /// keyword (<c>specializes Usage</c>, <c>subsets x</c>, <c>import P::*</c>, ...) refers to it.
+        /// keyword (<c>specializes Usage</c>, <c>subsets x</c>, <c>import P::*</c>, ...) refers to it;
+        /// or the feature a feature without a name of its own takes its name from, and the index
+        /// qualifies its members by: the one it redefines (<c>ref port :&gt;&gt; participant { ... }</c>,
+        /// <c>attribute redefines Item::self { ... }</c>) or the one <c>require</c>, <c>assume</c>,
+        /// <c>perform</c>, <c>exhibit</c>, <c>include</c> or <c>variant</c> refers to
+        /// (<c>perform providePower { ... }</c>), the last segment of a qualified name or a chain.
         /// </summary>
         /// <param name="name">The scope's name, quoted or not.</param>
         /// <returns>The pattern's source text.</returns>
-        private static string ScopeNamePattern(string name) =>
-            @"(?<!\b(?:specializes|subsets|redefines|references|subclassifier|subtype|subset|unions|intersects"
-            + @"|differences|conjugates|chains|crosses|disjoint\s+from|inverse\s+of|typed\s+by|defined\s+by"
-            + @"|featured\s+by|for|import|alias|of|from|to|by)\s+)"
-            + NamePattern(name);
+        private static string ScopeNamePattern(string name)
+        {
+            var escaped = Regex.Escape(name.Trim('\''));
+
+            return @"(?:(?<!\b(?:specializes|subsets|redefines|references|subclassifier|subtype|subset|unions"
+                + @"|intersects|differences|conjugates|chains|crosses|disjoint\s+from|inverse\s+of|typed\s+by"
+                + @"|defined\s+by|featured\s+by|for|import|alias|of|from|to|by)\s+)"
+                + NamePattern(name)
+                + @"|(?::>>|\b(?:redefines|require|assume|perform|exhibit|include|variant)\b)\s*"
+                + @"(?:(?:'[^']*'|\w+)(?:::|\.))*"
+                + $@"(?:'{escaped}'|(?<![\w']){escaped}(?![\w'])))";
+        }
 
         /// <summary>
         /// A name as declared: bare, or quoted when it is not a plain identifier, and not a reference

@@ -91,6 +91,19 @@ namespace Hypha.Knowledge.ModelLibrary
         private const string EndKeyword = "end";
 
         /// <summary>
+        /// The keywords after which a feature written without a name of its own is named after the
+        /// feature they refer to: <c>require</c> and <c>assume</c> (<c>ConstraintUsage::namingFeature</c>
+        /// in a requirement), <c>perform</c>, <c>exhibit</c> and <c>include</c>
+        /// (<c>PerformActionUsage::namingFeature</c>, the performed action) and <c>variant</c>
+        /// (<c>Usage::namingFeature</c>, a variant's referenced feature). Each of these overrides takes the
+        /// referred feature before the redefined one, so a statement with both is named after the
+        /// referred feature; and a variant written with a keyword (<c>variant part :&gt;&gt; y { ... }</c>)
+        /// refers to nothing, so it has no name at all, even when it redefines a feature.
+        /// </summary>
+        private static readonly HashSet<string> ReferringKeywords =
+            new(StringComparer.Ordinal) { "require", "assume", "perform", "exhibit", "include", "variant" };
+
+        /// <summary>
         /// SysML's named-membership keywords (Clause 8.2.2.20-8.2.2.24: Requirements, Cases, Analysis
         /// Cases, Verification Cases): each wraps a specific <c>Usage</c> subtype
         /// (<c>SubjectUsage : ReferenceUsage</c>, <c>ActorUsage : PartUsage</c>, ...) rather than
@@ -146,10 +159,20 @@ namespace Hypha.Knowledge.ModelLibrary
 
             var keywords = BuildKeywordTable(surfaceForms);
             var reserved = new HashSet<string>(reservedKeywords, StringComparer.Ordinal);
+            var keywordWords = new HashSet<string>(reserved, StringComparer.Ordinal);
+            foreach (var (words, _) in keywords)
+            {
+                keywordWords.UnionWith(words);
+            }
+
             var tokens = Tokenize(modelText);
 
             var declarations = new List<LibraryDeclaration>();
-            var scope = new List<(int Depth, string Name)>();
+            // A body no declaration opened is named as the metamodel names a feature written without a
+            // name (see BodyName). A null name marks any other such body (an expression's): what is
+            // declared inside it is not a member of the scope around it, so nothing is recorded until
+            // it closes.
+            var scope = new List<(int Depth, string? Name)>();
             var depth = 0;
             var index = 0;
 
@@ -160,7 +183,10 @@ namespace Hypha.Knowledge.ModelLibrary
                 switch (token.Kind)
                 {
                     case TokenKind.OpenBrace:
+                        var insideUnnamed = scope.Count > 0 && scope[^1].Name is null;
+                        var bodyName = insideUnnamed ? null : BodyName(tokens, index, keywordWords);
                         depth++;
+                        scope.Add((depth, bodyName));
                         index++;
                         continue;
 
@@ -195,8 +221,10 @@ namespace Hypha.Knowledge.ModelLibrary
                                 }
 
                                 index = SkipToBodyOrStatementEnd(tokens, index, out var opensBody);
+                                var unnamedBody = scope.Count > 0 && scope[^1].Name is null;
 
-                                if (opensBody || !RequiresBodyToDeclare.Contains(match.Value.Keyword))
+                                if (!unnamedBody
+                                    && (opensBody || !RequiresBodyToDeclare.Contains(match.Value.Keyword)))
                                 {
                                     var qualifiedName = scope.Count == 0
                                         ? name
@@ -208,7 +236,7 @@ namespace Hypha.Knowledge.ModelLibrary
                                 if (opensBody)
                                 {
                                     depth++;
-                                    scope.Add((depth, name));
+                                    scope.Add((depth, unnamedBody ? null : name));
                                 }
 
                                 continue;
@@ -305,7 +333,12 @@ namespace Hypha.Knowledge.ModelLibrary
         /// own identification (<c>(isSufficient ?= 'all')? Identification</c>, repeated across
         /// <c>ClassifierDeclaration</c>, <c>FeatureDeclaration</c> and the anonymous connector/binding/
         /// succession forms). Unlike every other reserved word, it is a prefix flag on the name that
-        /// follows, not a sign that there is no name at all.
+        /// follows, not a sign that there is no name at all. A short name (<c>&lt;isq&gt;</c>, the
+        /// grammar's <c>'&lt;' declaredShortName '&gt;' declaredName?</c>) is skipped too: the name
+        /// after it is the one returned, and the short name only when no name follows it. That is the
+        /// metamodel's qualified name: <c>Element::qualifiedName</c> is built from
+        /// <c>escapedName()</c>, the name or, when there is none, the short name. A short name also
+        /// keeps a feature from being named after a feature it redefines (<c>Feature::effectiveName</c>).
         /// </remarks>
         private static string? ReadDeclaredName(
             IReadOnlyList<Token> tokens,
@@ -319,9 +352,19 @@ namespace Hypha.Knowledge.ModelLibrary
                 index++;
             }
 
+            string? shortName = null;
+            if (index + 2 < tokens.Count
+                && tokens[index] is { Kind: TokenKind.Other, Text: "<" }
+                && tokens[index + 1].Kind is TokenKind.Word or TokenKind.Quoted
+                && tokens[index + 2] is { Kind: TokenKind.Other, Text: ">" })
+            {
+                shortName = tokens[index + 1].Text;
+                index += 3;
+            }
+
             if (index >= tokens.Count)
             {
-                return null;
+                return shortName;
             }
 
             var token = tokens[index];
@@ -340,7 +383,278 @@ namespace Hypha.Knowledge.ModelLibrary
                 return token.Text;
             }
 
+            return shortName;
+        }
+
+        /// <summary>
+        /// The name of the body that the <c>{</c> at <paramref name="brace"/> opens when no declaration
+        /// opened it, the name the metamodel gives a feature written without one
+        /// (<c>Feature::namingFeature</c> and its SysML redefinitions), the last segment of a qualified
+        /// name or a feature chain:
+        /// <list type="bullet">
+        ///   <item>
+        ///     the name the statement declares without a keyword (<c>in u :&gt;&gt; input { ... }</c>);
+        ///   </item>
+        ///   <item>
+        ///     otherwise, the feature that <c>require</c> or <c>assume</c> (a constraint of a requirement),
+        ///     <c>perform</c>, <c>exhibit</c> or <c>include</c> (the performed action) or <c>variant</c>
+        ///     refers to (<c>perform providePower { ... }</c>);
+        ///   </item>
+        ///   <item>
+        ///     otherwise, the feature the statement redefines (<c>ref port :&gt;&gt; participant { ... }</c>,
+        ///     <c>attribute redefines Item::self { ... }</c>).
+        ///   </item>
+        /// </list>
+        /// </summary>
+        /// <param name="tokens">The model's tokens.</param>
+        /// <param name="brace">The index of the <c>{</c>.</param>
+        /// <param name="reservedKeywords">
+        /// This release's reserved words and the words of its keywords: one after a referring keyword
+        /// (<c>require constraint { ... }</c>) is not the name of a feature it refers to, and one at the
+        /// start of a statement (<c>ref :&gt;&gt; x { ... }</c>) is not a name the statement declares.
+        /// </param>
+        /// <returns>
+        /// The name, or <c>null</c> for any other body, such as an expression's, whose declarations are
+        /// not members of the scope around it.
+        /// </returns>
+        private static string? BodyName(IReadOnlyList<Token> tokens, int brace, HashSet<string> reservedKeywords)
+        {
+            if (IsExpressionBody(tokens, brace))
+            {
+                return null;
+            }
+
+            var statement = StatementBefore(tokens, brace);
+
+            var named = DeclaredWithoutKeyword(tokens, statement, reservedKeywords);
+            if (named is not null)
+            {
+                return named;
+            }
+
+            for (var at = 0; at < statement.Count; at++)
+            {
+                var position = statement[at];
+                if (tokens[position] is not { Kind: TokenKind.Word } referring
+                    || !ReferringKeywords.Contains(referring.Text)
+                    || at + 1 >= statement.Count)
+                {
+                    continue;
+                }
+
+                if (!(tokens[statement[at + 1]].Kind == TokenKind.Word
+                    && reservedKeywords.Contains(tokens[statement[at + 1]].Text)))
+                {
+                    return LastSegment(tokens, statement[at + 1], brace);
+                }
+
+                if (referring.Text == "variant")
+                {
+                    // A variant usage written with a keyword has no reference subsetting, so
+                    // Usage::namingFeature gives it no name, whatever it redefines.
+                    return null;
+                }
+            }
+
+            for (var at = 0; at < statement.Count; at++)
+            {
+                var position = statement[at];
+                if (tokens[position] is { Kind: TokenKind.Word, Text: "redefines" })
+                {
+                    return LastSegment(tokens, position + 1, brace);
+                }
+
+                if (position + 2 < brace
+                    && tokens[position] is { Kind: TokenKind.Other, Text: ":" }
+                    && tokens[position + 1] is { Kind: TokenKind.Other, Text: ">" }
+                    && tokens[position + 2] is { Kind: TokenKind.Other, Text: ">" })
+                {
+                    return LastSegment(tokens, position + 3, brace);
+                }
+            }
+
             return null;
+        }
+
+        /// <summary>
+        /// The tokens of the statement whose body the <c>{</c> at <paramref name="brace"/> opens, from the
+        /// end of the previous statement, without the expression bodies in it
+        /// (<c>= xs-&gt;select { ... }</c>), which may come before the statement's own body.
+        /// </summary>
+        /// <param name="tokens">The model's tokens.</param>
+        /// <param name="brace">The index of the <c>{</c>.</param>
+        /// <returns>The indexes of the statement's tokens, in order.</returns>
+        private static List<int> StatementBefore(IReadOnlyList<Token> tokens, int brace)
+        {
+            var start = brace;
+            while (start > 0)
+            {
+                var previous = tokens[start - 1];
+                if (previous.Kind == TokenKind.CloseBrace)
+                {
+                    var open = MatchingOpenBrace(tokens, start - 1);
+                    if (open < 0 || !IsExpressionBody(tokens, open))
+                    {
+                        break;
+                    }
+
+                    start = open;
+                    continue;
+                }
+
+                if (previous.Kind is TokenKind.OpenBrace or TokenKind.Semicolon)
+                {
+                    break;
+                }
+
+                start--;
+            }
+
+            var statement = new List<int>();
+            for (var position = start; position < brace; position++)
+            {
+                if (tokens[position].Kind == TokenKind.OpenBrace)
+                {
+                    position = PastMatchingBrace(tokens, position) - 1;
+                    continue;
+                }
+
+                statement.Add(position);
+            }
+
+            return statement;
+        }
+
+        /// <summary>
+        /// The name a statement declares without a keyword (SysML's <c>DefaultReferenceUsage</c>,
+        /// <c>in u :&gt;&gt; input { ... }</c>): its first word after any reserved words and keywords (a
+        /// direction, another prefix or <c>ref</c>), when what follows it can only follow a declared
+        /// name: <c>:</c>, <c>:&gt;</c>, <c>:&gt;&gt;</c>, a multiplicity, or a relationship keyword.
+        /// </summary>
+        /// <param name="tokens">The model's tokens.</param>
+        /// <param name="statement">The statement's tokens, from <see cref="StatementBefore"/>.</param>
+        /// <param name="reservedKeywords">This release's reserved words and the words of its keywords.</param>
+        /// <returns>The declared name, or <c>null</c> when the statement declares none.</returns>
+        private static string? DeclaredWithoutKeyword(
+            IReadOnlyList<Token> tokens, List<int> statement, HashSet<string> reservedKeywords)
+        {
+            var at = 0;
+            while (at < statement.Count
+                && tokens[statement[at]].Kind == TokenKind.Word
+                && reservedKeywords.Contains(tokens[statement[at]].Text))
+            {
+                at++;
+            }
+
+            if (at + 1 >= statement.Count || tokens[statement[at]].Kind is not (TokenKind.Word or TokenKind.Quoted))
+            {
+                return null;
+            }
+
+            var name = tokens[statement[at]];
+            var next = tokens[statement[at + 1]];
+            var after = at + 2 < statement.Count ? tokens[statement[at + 2]] : default;
+
+            var declares =
+                (next is { Kind: TokenKind.Other, Text: ":" } && after is not { Kind: TokenKind.Other, Text: ":" })
+                || next is { Kind: TokenKind.Other, Text: "[" }
+                || next is { Kind: TokenKind.Word, Text: "redefines" or "subsets" or "references" or "typed" or "defined" };
+
+            return declares ? name.Text : null;
+        }
+
+        /// <summary>The index of the <c>{</c> that the <c>}</c> at <paramref name="close"/> closes.</summary>
+        /// <param name="tokens">The model's tokens.</param>
+        /// <param name="close">The index of the <c>}</c>.</param>
+        /// <returns>The index of the matching <c>{</c>, or <c>-1</c> when there is none.</returns>
+        private static int MatchingOpenBrace(IReadOnlyList<Token> tokens, int close)
+        {
+            var open = 0;
+            for (var index = close; index >= 0; index--)
+            {
+                if (tokens[index].Kind == TokenKind.CloseBrace)
+                {
+                    open++;
+                }
+                else if (tokens[index].Kind == TokenKind.OpenBrace && --open == 0)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// The last segment of the qualified name or feature chain (<c>A::b</c>, <c>a.b</c>) that starts at
+        /// <paramref name="index"/>.
+        /// </summary>
+        /// <param name="tokens">The model's tokens.</param>
+        /// <param name="index">Where the name starts.</param>
+        /// <param name="end">The index the name has to end before.</param>
+        /// <returns>The last segment, or <c>null</c> when no name starts there.</returns>
+        private static string? LastSegment(IReadOnlyList<Token> tokens, int index, int end)
+        {
+            string? name = null;
+            while (index < end && tokens[index].Kind is TokenKind.Word or TokenKind.Quoted)
+            {
+                name = tokens[index].Text;
+
+                if (index + 2 < end
+                    && tokens[index + 1] is { Kind: TokenKind.Other, Text: ":" }
+                    && tokens[index + 2] is { Kind: TokenKind.Other, Text: ":" })
+                {
+                    index += 3;
+                    continue;
+                }
+
+                if (index + 1 < end && tokens[index + 1] is { Kind: TokenKind.Other, Text: "." })
+                {
+                    index += 2;
+                    continue;
+                }
+
+                break;
+            }
+
+            return name;
+        }
+
+        /// <summary>
+        /// Whether the <c>{</c> at <paramref name="brace"/> opens the body of an expression that is an
+        /// argument (<c>xs-&gt;select { in x; ... }</c>, <c>xs-&gt;SequenceFunctions::select { ... }</c>,
+        /// the grammar's <c>BodyArgumentValue</c>) or a select shorthand (<c>xs.?{ ... }</c>), rather
+        /// than the body of a feature.
+        /// </summary>
+        /// <param name="tokens">The model's tokens.</param>
+        /// <param name="brace">The index of the <c>{</c>.</param>
+        /// <returns><c>true</c> for an expression body.</returns>
+        private static bool IsExpressionBody(IReadOnlyList<Token> tokens, int brace)
+        {
+            if (brace >= 2
+                && tokens[brace - 1] is { Kind: TokenKind.Other, Text: "?" }
+                && tokens[brace - 2] is { Kind: TokenKind.Other, Text: "." })
+            {
+                return true;
+            }
+
+            var name = brace - 1;
+            if (name < 0 || tokens[name].Kind is not (TokenKind.Word or TokenKind.Quoted))
+            {
+                return false;
+            }
+
+            while (name >= 3
+                && tokens[name - 1] is { Kind: TokenKind.Other, Text: ":" }
+                && tokens[name - 2] is { Kind: TokenKind.Other, Text: ":" }
+                && tokens[name - 3].Kind is TokenKind.Word or TokenKind.Quoted)
+            {
+                name -= 3;
+            }
+
+            return name >= 2
+                && tokens[name - 1] is { Kind: TokenKind.Other, Text: ">" }
+                && tokens[name - 2] is { Kind: TokenKind.Other, Text: "-" };
         }
 
         /// <summary>
@@ -372,14 +686,23 @@ namespace Hypha.Knowledge.ModelLibrary
 
         /// <summary>
         /// Advances past everything between a declared name and its first <c>{</c> or <c>;</c> at the
-        /// current depth: the supertype list, multiplicity and modifiers a name can be followed by
-        /// before its body (or the lack of one) is known.
+        /// current depth: the supertype list, multiplicity, modifiers and value a name can be followed
+        /// by before its body (or the lack of one) is known. An expression body in the value
+        /// (<c>= xs-&gt;minimize { in x; ... }</c>) is stepped over whole: it is not the feature's body,
+        /// and what it declares is not a member of anything indexed.
         /// </summary>
         private static int SkipToBodyOrStatementEnd(IReadOnlyList<Token> tokens, int index, out bool opensBody)
         {
             while (index < tokens.Count
-                && tokens[index].Kind is not (TokenKind.OpenBrace or TokenKind.Semicolon))
+                && (tokens[index].Kind is not (TokenKind.OpenBrace or TokenKind.Semicolon)
+                    || (tokens[index].Kind == TokenKind.OpenBrace && IsExpressionBody(tokens, index))))
             {
+                if (tokens[index].Kind == TokenKind.OpenBrace)
+                {
+                    index = PastMatchingBrace(tokens, index);
+                    continue;
+                }
+
                 index++;
             }
 
@@ -392,6 +715,28 @@ namespace Hypha.Knowledge.ModelLibrary
             opensBody = tokens[index].Kind == TokenKind.OpenBrace;
 
             return index + 1;
+        }
+
+        /// <summary>The index just past the <c>}</c> that closes the <c>{</c> at <paramref name="brace"/>.</summary>
+        /// <param name="tokens">The model's tokens.</param>
+        /// <param name="brace">The index of the <c>{</c>.</param>
+        /// <returns>The index after the matching <c>}</c>, or the token count when it is never closed.</returns>
+        private static int PastMatchingBrace(IReadOnlyList<Token> tokens, int brace)
+        {
+            var open = 0;
+            for (var index = brace; index < tokens.Count; index++)
+            {
+                if (tokens[index].Kind == TokenKind.OpenBrace)
+                {
+                    open++;
+                }
+                else if (tokens[index].Kind == TokenKind.CloseBrace && --open == 0)
+                {
+                    return index + 1;
+                }
+            }
+
+            return tokens.Count;
         }
 
         /// <summary>
