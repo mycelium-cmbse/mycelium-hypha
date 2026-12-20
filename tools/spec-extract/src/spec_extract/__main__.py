@@ -5,7 +5,8 @@
 Two modes, one per version axis:
 
 * ``--tag <release>`` extracts one language release's KerML + SysML specifications from
-  ``sources/<release>/specs/`` into ``knowledge/<release>/spec/{kerml,sysml2}/``.
+  ``sources/<release>/specs/`` into ``knowledge/<release>/spec/{kerml,sysml2}/``, and Part 2 of the SysML
+  specification, the SysML v1 to v2 Transformation, into ``sysml2-transformation/`` when its PDF is there.
 * ``--api-version <version>`` extracts the Systems Modeling API and Services specification from
   ``sources/api/<version>/specs/`` into ``knowledge/api/<version>/spec/``. The API is versioned apart
   from the language releases, so it is neither read from nor written into a release's folder.
@@ -27,6 +28,7 @@ from spec_extract.pipeline import DocMeta, extract_document, write_clauses, writ
 
 KERML_PDF = "1-Kernel_Modeling_Language.pdf"
 SYSML_PDF = "2a-OMG_Systems_Modeling_Language.pdf"
+TRANSFORMATION_PDF = "2b-SysML_v1_to_v2_Transformation.pdf"
 API_PDF = "3-Systems_Modeling_API_and_Services.pdf"
 
 
@@ -49,15 +51,31 @@ def main(argv: list[str] | None = None) -> int:
             (specs_dir / SYSML_PDF, DocMeta("SysML", "2.0", "sysml2")),
         ]
 
+        # Optional: a release fetched before hypha asked for it does not have it, and one whose copy
+        # cannot be read still has the language's text.
+        transformation = specs_dir / TRANSFORMATION_PDF
+        if transformation.is_file():
+            targets.append((transformation, DocMeta("SysMLTransformation", "2.0", "sysml2-transformation")))
+
     missing = [pdf.name for pdf, _ in targets if not pdf.is_file()]
     if missing:
         print(f"missing OMG spec PDF(s) under {specs_dir}: {', '.join(missing)}", file=sys.stderr)
         return 1
 
     for pdf, meta in targets:
-        clauses = extract_document(pdf, meta)
+        optional = pdf.name == TRANSFORMATION_PDF
+        try:
+            clauses = extract_document(pdf, meta)
+        except Exception as error:
+            if not optional:
+                raise
+            print(f"could not read {pdf.name} for {version}, so its text is left out: {error!r}", file=sys.stderr)
+            continue
+
         if not clauses:
             print(f"no clauses extracted from {pdf.name} for {version}", file=sys.stderr)
+            if optional:
+                continue
             return 1
 
         out_dir = out_base / meta.out_subdir if meta.out_subdir else out_base
@@ -72,8 +90,9 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m spec_extract",
         description=(
-            "Extract one release's KerML + SysML spec text into knowledge/<tag>/spec/, or one API "
-            "version's Systems Modeling API spec text into knowledge/api/<version>/spec/."
+            "Extract one release's KerML + SysML spec text, and the SysML v1 to v2 Transformation when its "
+            "PDF is there, into knowledge/<tag>/spec/, or one API version's Systems Modeling API spec text "
+            "into knowledge/api/<version>/spec/."
         ),
     )
     parser.add_argument(

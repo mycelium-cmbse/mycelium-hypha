@@ -4,9 +4,10 @@ Extracts the **full verbatim text** of the OMG PDF specifications into per-claus
 Hypha plugin can quote the normative wording exactly. The output is **never committed or
 redistributed** (see below).
 
-- **Input:** `sources/<tag>/specs/*.pdf` (KerML 1.0, SysML v2): OMG-copyrighted, git-ignored.
-- **Output:** `knowledge/<tag>/spec/kerml/` and `knowledge/<tag>/spec/sysml2/`: one file per
-  clause/section carrying its full text plus clause number, title and source page metadata.
+- **Input:** `sources/<tag>/specs/*.pdf` (KerML, SysML v2 Parts 1 and 2): OMG-copyrighted,
+  git-ignored.
+- **Output:** `knowledge/<tag>/spec/kerml/`, `sysml2/` and, when the PDF of Part 2 (the SysML v1 to v2
+  Transformation) is there, `sysml2-transformation/`: one file per clause/section carrying its full text plus clause number, title and source page metadata.
 
 Two ways to run this, both calling the same `spec_extract.pipeline` functions:
 
@@ -127,7 +128,7 @@ The extractor is a small chain of pure, independently-testable layers (`spec_ext
 | Module | Responsibility |
 | --- | --- |
 | `pdf_reader` | `pdfplumber` access: `page_count`, `extract_pages`, `extract_text`, `extract_words` (positioned words), `extract_chars` (positioned characters, what the pipeline reads). |
-| `layout` | Assemble positioned characters into reading-ordered lines: multi-column ordering and running header/footer/page-number stripping. |
+| `layout` | Assemble positioned characters into reading-ordered lines: multi-column ordering, and stripping of running headers, footers and page numbers: a page's first or last row that at least 30% of the pages share. A row further in is kept however often it repeats. |
 | `clauses` | Detect clause/section headings (successor-numbering rule; skips TOC and stray in-text numbers) and group body text, with page ranges. The lettered annexes (`A Annex: ...`, `A.1`, then `B Annex: ...`) follow the numbered clauses under the same rule; an annex title that wraps onto a second line is read whole. |
 | `normative` | Split a clause into normative prose vs informative `NOTE`/`EXAMPLE` blocks; flag clauses containing `shall`/`must`, except in an annex, whose `(Normative)` or `(Informative)` decides for it and its subclauses. Lossless. |
 | `markdown` | Render a clause to deterministic markdown (front matter + body), e.g. `07.04.02-concrete-syntax.md`, or `A.03-instantiation-procedure.md` for an annex, which sorts after the numbered clauses. |
@@ -135,7 +136,7 @@ The extractor is a small chain of pure, independently-testable layers (`spec_ext
 
 ### Output
 
-One markdown file per clause under `knowledge/<tag>/spec/kerml/` and `knowledge/<tag>/spec/sysml2/`, with YAML
+One markdown file per clause under `knowledge/<tag>/spec/{kerml,sysml2,sysml2-transformation}/`, with YAML
 front matter (`clause`, `title`, `document`, `version`, `pages`, `normative`) and a verbatim body;
 informative `NOTE`/`EXAMPLE` runs are wrapped in `<!-- informative:note -->` markers (original text
 untouched, but greppable). Each document also gets an `index.md` table of contents (clause → title →

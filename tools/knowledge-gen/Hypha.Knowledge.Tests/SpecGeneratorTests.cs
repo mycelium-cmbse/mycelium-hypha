@@ -14,6 +14,7 @@ namespace Hypha.Knowledge.Tests
     using Hypha.Knowledge.Layout;
     using Hypha.Knowledge.Toolchain;
 
+    using Microsoft.Extensions.Logging;
     using Microsoft.Extensions.Logging.Abstractions;
 
     using Moq;
@@ -246,6 +247,54 @@ namespace Hypha.Knowledge.Tests
             this.processes.Verify(
                 p => p.RunAsync(uvExe.FullName, It.IsAny<string>(), It.IsAny<DirectoryInfo>(), environment, It.IsAny<CancellationToken>()),
                 Times.Once);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task A_release_without_the_transformation_pdf_is_generated_and_says_how_to_get_it(bool present)
+        {
+            this.SeedPdfs("2026-05");
+
+            if (present)
+            {
+                File.WriteAllText(
+                    Path.Combine(this.root.FullName, "sources", "2026-05", "specs", "2b-SysML_v1_to_v2_Transformation.pdf"), "stub");
+            }
+
+            var messages = new List<string>();
+            var logger = new Mock<ILogger<SpecGenerator>>();
+            logger.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
+            logger
+                .Setup(l => l.Log(
+                    LogLevel.Information, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), It.IsAny<Exception?>(),
+                    It.IsAny<Func<It.IsAnyType, Exception?, string>>()))
+                .Callback(new InvocationAction(call => messages.Add($"{call.Arguments[2]}")));
+
+            this.uv.Setup(u => u.EnsureAsync(It.IsAny<CancellationToken>())).ReturnsAsync(this.FakeUvExecutable());
+            this.processes
+                .Setup(p => p.RunAsync(
+                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DirectoryInfo>(),
+                    It.IsAny<IReadOnlyDictionary<string, string>?>(), It.IsAny<CancellationToken>()))
+                .Callback(() =>
+                {
+                    var kerml = Directory.CreateDirectory(Path.Combine(this.outputRoot.FullName, "knowledge", "2026-05", "spec", "kerml"));
+                    File.WriteAllText(Path.Combine(kerml.FullName, "01-scope.md"), "---\n---\n");
+                })
+                .ReturnsAsync(0);
+
+            var watched = new SpecGenerator(
+                this.layout.Object, this.project.Object, this.uv.Object, this.processes.Object, logger.Object);
+            var result = await watched.GenerateAsync("2026-05");
+
+            var said = messages.FindAll(message => message.Contains("2b-SysML_v1_to_v2_Transformation.pdf", StringComparison.Ordinal));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Outcome, Is.EqualTo(GenerationOutcome.Generated));
+                Assert.That(messages, Is.Not.Empty);
+                Assert.That(said, Has.Count.EqualTo(present ? 0 : 1));
+                Assert.That(said, Has.All.Contains("hypha fetch --tag 2026-05 --no-default"));
+            });
         }
 
         private void SeedPdfs(string tag)

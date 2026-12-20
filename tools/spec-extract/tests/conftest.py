@@ -16,6 +16,7 @@ import pytest
 
 KERML_PDF = "1-Kernel_Modeling_Language.pdf"
 SYSML_PDF = "2a-OMG_Systems_Modeling_Language.pdf"
+TRANSFORMATION_PDF = "2b-SysML_v1_to_v2_Transformation.pdf"
 API_PDF = "3-Systems_Modeling_API_and_Services.pdf"
 
 

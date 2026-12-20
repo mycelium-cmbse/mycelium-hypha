@@ -319,7 +319,7 @@ namespace Hypha.Knowledge.Layout
         /// git-ignored, so it is routinely absent.
         /// </summary>
         /// <param name="tag">The release tag.</param>
-        /// <param name="document">The specification's folder name, e.g. <c>kerml</c> or <c>sysml2</c>.</param>
+        /// <param name="document">The specification's folder name, e.g. <c>kerml</c>, <c>sysml2</c> or <c>sysml2-transformation</c>.</param>
         /// <returns>The specification's clause catalog, whether or not it exists.</returns>
         /// <exception cref="ArgumentException">
         /// <paramref name="tag"/> or <paramref name="document"/> is <c>null</c>, empty or white space.

@@ -63,6 +63,69 @@ def test_out_dir_defaults_to_repo_root_when_out_root_is_omitted(
     ]
 
 
+def test_the_transformation_is_extracted_when_its_pdf_is_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _seed_pdfs(tmp_path, "2026-05")
+    specs_dir = tmp_path / "sources" / "2026-05" / "specs"
+    (specs_dir / "2b-SysML_v1_to_v2_Transformation.pdf").touch()
+    extracted: list[tuple[Path, str]] = []
+    recorded = _stub_pipeline(monkeypatch)
+    monkeypatch.setattr(
+        cli, "extract_document", lambda pdf, meta: extracted.append((pdf, meta.document)) or ["fake-clause"]
+    )
+
+    exit_code = main(["--repo-root", str(tmp_path), "--tag", "2026-05"])
+
+    assert exit_code == 0
+    assert [out_dir.name for out_dir in recorded] == ["kerml", "sysml2", "sysml2-transformation"]
+    assert extracted == [
+        (specs_dir / "1-Kernel_Modeling_Language.pdf", "KerML"),
+        (specs_dir / "2a-OMG_Systems_Modeling_Language.pdf", "SysML"),
+        (specs_dir / "2b-SysML_v1_to_v2_Transformation.pdf", "SysMLTransformation"),
+    ]
+
+
+@pytest.mark.parametrize("corrupt", [True, False])
+def test_a_transformation_that_yields_nothing_leaves_the_language_text_complete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], corrupt: bool
+) -> None:
+    _seed_pdfs(tmp_path, "2026-05")
+    (tmp_path / "sources" / "2026-05" / "specs" / cli.TRANSFORMATION_PDF).touch()
+    recorded = _stub_pipeline(monkeypatch)
+
+    def extract(pdf: Path, meta: object) -> list[str]:
+        if pdf.name != cli.TRANSFORMATION_PDF:
+            return ["fake-clause"]
+        if corrupt:
+            raise ValueError("not a PDF")
+        return []
+
+    monkeypatch.setattr(cli, "extract_document", extract)
+
+    exit_code = main(["--repo-root", str(tmp_path), "--tag", "2026-05"])
+
+    assert exit_code == 0
+    assert [out_dir.name for out_dir in recorded] == ["kerml", "sysml2"]
+    error = capsys.readouterr().err
+    assert cli.TRANSFORMATION_PDF in error
+    assert "2026-05" in error
+    assert ("not a PDF" in error) is corrupt
+
+
+def test_a_language_document_that_cannot_be_read_still_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _seed_pdfs(tmp_path, "2026-05")
+    _stub_pipeline(monkeypatch)
+
+    def extract(pdf: Path, meta: object) -> list[str]:
+        raise ValueError("not a PDF")
+
+    monkeypatch.setattr(cli, "extract_document", extract)
+
+    with pytest.raises(ValueError, match="not a PDF"):
+        main(["--repo-root", str(tmp_path), "--tag", "2026-05"])
+
+
 def test_out_root_overrides_where_output_is_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo_root = tmp_path / "repo"
     out_root = tmp_path / "out"

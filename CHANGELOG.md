@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and how to raise the limit. It is a yellow line on a terminal and goes to standard error with
   `--json`, so the document on standard output is unchanged; under `hypha serve` the answers carry
   it instead.
+- **SysML v2 Part 2, the SysML v1 to v2 Transformation** (`fixes #311`): it is fetched with the other
+  specification PDFs and extracted into `spec/sysml2-transformation/`, so its clauses can be quoted
+  (`hypha_spec`), searched and addressed (`hypha://<tag>/sysml2-transformation/<clause>`). It is optional:
+  a release installed before this is complete without it, and fetching and generating it again adds it.
+  A Part 2 PDF that cannot be read is reported and leaves the language's text as it is. `hypha_search` and `hypha_search_spec` read it only when it is named, since its mapping rules name the
+  language's elements in nearly every clause, and no cross-reference links to it.
 - **Build provenance for every released artifact** (`fixes #288`): the *Release* workflow attests
   each tools archive and the `.nupkg` attached to the release (nuget.org adds its own signature, so
   its copy is not the attested file); *Publish VS Code extension* attests each VSIX, which covers the
@@ -47,6 +53,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   README, the repository README and the unreleased security profile no longer call it a preview.
 
 ### Fixed
+- **The extracted specification text keeps its repeated lines** (`refs #311`): the header and footer
+  filter dropped a line that 30% of the pages share wherever it stood, which took the labels of nearly
+  every mapping clause out of SysML v2 Part 2, and from the texts already released some 720 closing
+  braces of SysML's examples, the "Description", "Constraints" and "None." lines of KerML and SysML, and
+  table cells that hold only a number. Only a page's first and last row are now considered, and before its
+  columns are split, so the footers of two-column pages no longer end up in the text. `hypha generate spec`
+  rewrites the text of an installed release.
 - **The specification search reads each index once** (`fixes #267`): its parallel readers were all
   handed the same `FileInfo` of the specification's `index.json`, and each refreshed and checked it
   before reading its clause, a data race on a type that is not thread-safe and some 1,500 checks of
@@ -60,9 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the figures, with that caveat and the one extra request the first specification generation makes
   for `uv`'s release.
 - **`knowledge/README.md` says which SysML v2 text is extracted** (`fixes #271`): it described
-  `spec/sysml2/` as Parts 1 and 2, but only Part 1, the Language Specification
-  (`2a-OMG_Systems_Modeling_Language.pdf`), is fetched and extracted. Part 2 is the SysML v1 to v2
-  Transformation, which the knowledge does not cover.
+  `spec/sysml2/` as Parts 1 and 2, but it holds only Part 1, the Language Specification
+  (`2a-OMG_Systems_Modeling_Language.pdf`). Part 2 is the SysML v1 to v2 Transformation.
 - **`hypha move-window` no longer says `git checkout` restores the releases it evicted**
   (`fixes #268`): when the final verification fails after releases were evicted, it said nothing was
   committed yet and `git checkout` would restore them. Nothing per release is committed any more, so

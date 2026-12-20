@@ -4,7 +4,9 @@
 namespace Hypha.Mcp.Tests
 {
     using System.ComponentModel;
+    using System.ComponentModel.DataAnnotations;
     using System.IO;
+    using System.Linq;
     using System.Reflection;
 
     using Hypha.Knowledge.Layout;
@@ -44,6 +46,7 @@ namespace Hypha.Mcp.Tests
 
         [TestCase("metamodel", "PartUsage", "knowledge/2026-05/metamodel/elements/PartUsage.md")]
         [TestCase("kerml", "7.4.2", "knowledge/2026-05/spec/kerml/07.04.02-feature.md")]
+        [TestCase("sysml2-transformation", "7.8.2", "knowledge/2026-05/spec/sysml2-transformation/07.08.02-partusage.md")]
         [TestCase("examples", "sysml-src-examples-vehicle-example-vehicle", "knowledge/2026-05/textual-notation/examples/sysml-src-examples-vehicle-example-vehicle.md")]
         public void A_metaclass_clause_or_example_is_its_whole_page_as_markdown(string kind, string name, string page)
         {
@@ -155,6 +158,15 @@ namespace Hypha.Mcp.Tests
             Assert.That(
                 () => this.resources.Page(Tag, "sysml2", "8.3.6"),
                 Throws.TypeOf<McpException>().With.Message.Contains("hypha generate spec"));
+        }
+
+        [Test]
+        public void The_kinds_a_page_offers_are_the_kinds_an_address_may_name()
+        {
+            var kind = typeof(KnowledgeResources).GetMethod(nameof(KnowledgeResources.Page))!
+                .GetParameters().Single(parameter => parameter.Name == "kind");
+
+            Assert.That(kind.GetCustomAttribute<AllowedValuesAttribute>()!.Values, Is.EquivalentTo(HyphaAddress.Kinds));
         }
 
         [Test]

@@ -415,7 +415,7 @@ namespace Hypha.Knowledge.Query
         QueryResult<ModelLibraryDeclarationEntry> Declaration(string qualifiedName, string? tag = null);
 
         /// <summary>One clause of the KerML or SysML specification, with its verbatim text.</summary>
-        /// <param name="document">The specification: <c>kerml</c> or <c>sysml2</c>.</param>
+        /// <param name="document">The specification: <c>kerml</c>, <c>sysml2</c> or <c>sysml2-transformation</c>.</param>
         /// <param name="clause">The clause number, such as <c>7.4.2</c>, or an annex clause such as <c>A.3</c>; case is ignored.</param>
         /// <param name="tag">The release, or <c>null</c> for the default.</param>
         /// <returns>
@@ -424,7 +424,7 @@ namespace Hypha.Knowledge.Query
         /// <see cref="QueryResult{T}.Unavailable"/>, saying how to generate it.
         /// </returns>
         /// <exception cref="System.ArgumentException">
-        /// <paramref name="document"/> is not <c>kerml</c> or <c>sysml2</c>, or <paramref name="clause"/> is
+        /// <paramref name="document"/> is not one of those specifications, or <paramref name="clause"/> is
         /// <c>null</c>, empty or white space.
         /// </exception>
         /// <exception cref="Lookup.KnowledgeLookupException">
@@ -444,7 +444,8 @@ namespace Hypha.Knowledge.Query
         /// The hits, closest match first, then by kind and name; empty when nothing matches. A clause whose
         /// title is the text matches as closely as one whose number is, and so does an example whose model has
         /// that name. The model library, the specification text and the worked examples are searched when
-        /// they have been generated.
+        /// they have been generated; <see cref="QueryResult{T}.Unavailable"/> when <paramref name="kind"/> names
+        /// a specification whose text has not been generated.
         /// </returns>
         /// <exception cref="System.ArgumentException">
         /// <paramref name="text"/> is <c>null</c>, empty or white space, <paramref name="kind"/> is not a
@@ -478,7 +479,10 @@ namespace Hypha.Knowledge.Query
         /// and line breaks.
         /// </summary>
         /// <param name="text">The word or phrase to look for.</param>
-        /// <param name="document">Only this specification, <c>kerml</c> or <c>sysml2</c>, or <c>null</c> for both.</param>
+        /// <param name="document">
+        /// Only this specification, <c>kerml</c>, <c>sysml2</c> or <c>sysml2-transformation</c>, or <c>null</c> for
+        /// the first two, the language's.
+        /// </param>
         /// <param name="limit">The most clauses returned, from 1 to <c>200</c>.</param>
         /// <param name="tag">The release, or <c>null</c> for the default.</param>
         /// <returns>

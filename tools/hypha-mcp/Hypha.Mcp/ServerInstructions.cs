@@ -54,6 +54,8 @@ namespace Hypha.Mcp
               examples), which syntax fills in a feature, what a production builds, and where a keyword
               or operator is used.
             - hypha_spec: the verbatim text of a KerML or SysML clause, or the elements a clause treats.
+              The SysML v1 to v2 Transformation is the document sysml2-transformation; searches read it
+              only when it is named.
             - hypha_search: find metaclasses, library declarations, clauses and worked examples by name,
               qualified name, clause number or title; each hit has a hypha:// address.
             - hypha_search_spec: find the specification clauses whose text says a word or phrase. Read a

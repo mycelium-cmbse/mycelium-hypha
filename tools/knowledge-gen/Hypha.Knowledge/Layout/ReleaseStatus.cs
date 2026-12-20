@@ -28,8 +28,20 @@ namespace Hypha.Knowledge.Layout
         [property: JsonPropertyName("sourcesFetched")] bool SourcesFetched,
         [property: JsonPropertyName("artifacts")] ReleaseArtifacts Artifacts)
     {
-        /// <summary>The specification documents whose catalogs make up the specification text.</summary>
+        /// <summary>
+        /// The specification documents whose catalogs make up the language's specification text: what a
+        /// release needs to count as having it, and what a search that names no document reads.
+        /// </summary>
         public static readonly IReadOnlyList<string> SpecificationDocuments = ["kerml", "sysml2"];
+
+        /// <summary>
+        /// The SysML v1 to v2 Transformation, Part 2 of the SysML v2 specification. Optional: a release
+        /// installed before hypha fetched it is complete without it.
+        /// </summary>
+        public const string TransformationDocument = "sysml2-transformation";
+
+        /// <summary>Every specification document a release may hold, the optional one last.</summary>
+        public static readonly IReadOnlyList<string> AllSpecificationDocuments = [.. SpecificationDocuments, TransformationDocument];
 
         /// <summary>Reads the status of every installed release, in manifest order (newest first).</summary>
         /// <param name="layout">Where the releases' inputs and generated knowledge live.</param>

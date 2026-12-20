@@ -15,8 +15,8 @@ namespace Hypha.Knowledge.Generation
     using Microsoft.Extensions.Logging;
 
     /// <summary>
-    /// Writes <c>knowledge/&lt;tag&gt;/spec/{kerml,sysml2}/</c>, the full verbatim clause text of the
-    /// OMG specifications, by running <c>tools/spec-extract</c> (Python/pdfplumber) through <c>uv</c>.
+    /// Writes <c>knowledge/&lt;tag&gt;/spec/{kerml,sysml2,sysml2-transformation}/</c>, the full verbatim clause
+    /// text of the OMG specifications, by running <c>tools/spec-extract</c> (Python/pdfplumber) through <c>uv</c>.
     /// </summary>
     /// <remarks>
     /// Unlike every other generator, the real work happens outside this process entirely: <c>uv</c>
@@ -38,6 +38,22 @@ namespace Hypha.Knowledge.Generation
 
         /// <summary>The file name of the SysML v2 specification PDF under <c>sources/&lt;tag&gt;/specs/</c>.</summary>
         private const string SysmlPdf = "2a-OMG_Systems_Modeling_Language.pdf";
+
+        /// <summary>
+        /// The file name of the SysML v1 to v2 Transformation PDF, which a release fetched before hypha
+        /// asked for it does not have.
+        /// </summary>
+        private const string TransformationPdf = "2b-SysML_v1_to_v2_Transformation.pdf";
+
+        /// <summary>
+        /// The compiled <c>No {Pdf} for {Tag}</c> message (event 10, information): <see cref="GenerationLog"/> uses
+        /// events 1 to 4.
+        /// </summary>
+        private static readonly Action<ILogger, string, string, string, Exception?> NoTransformationMessage =
+            LoggerMessage.Define<string, string, string>(
+                LogLevel.Information,
+                new EventId(10, "NoTransformation"),
+                "No {Pdf} for {Tag}, so the text of the SysML v1 to v2 Transformation is left out; run 'hypha fetch --tag {FetchTag} --no-default' to obtain it");
 
         /// <summary>Where the PDFs are read from and the clause text is written.</summary>
         private readonly IKnowledgeLayout layout;
@@ -82,14 +98,15 @@ namespace Hypha.Knowledge.Generation
         public int Order => 37;
 
         /// <summary>
-        /// Writes <c>knowledge/&lt;tag&gt;/spec/{kerml,sysml2}/</c> by running <c>tools/spec-extract</c>
-        /// through a provisioned <c>uv</c> against the release's specification PDFs.
+        /// Writes <c>knowledge/&lt;tag&gt;/spec/{kerml,sysml2}/</c>, and <c>sysml2-transformation/</c> when its PDF
+        /// is there, by running <c>tools/spec-extract</c> through a provisioned <c>uv</c> against the release's
+        /// specification PDFs.
         /// </summary>
         /// <param name="tag">The release to generate for.</param>
         /// <param name="cancellationToken">Cancels provisioning <c>uv</c> and the extraction.</param>
         /// <returns>
         /// Every file under the release's <c>spec/</c> folder, or a <see cref="GenerationOutcome.Skipped"/>
-        /// result when either PDF is absent, <c>uv</c> cannot be provisioned, the extraction exits with a
+        /// result when the KerML or SysML PDF is absent, <c>uv</c> cannot be provisioned, the extraction exits with a
         /// non-zero code, or it writes nothing. None of these throws: the specification text is optional.
         /// </returns>
         /// <exception cref="ArgumentException"><paramref name="tag"/> is <c>null</c>, empty or white space.</exception>
@@ -106,6 +123,11 @@ namespace Hypha.Knowledge.Generation
                         $"OMG spec PDFs not present for {tag} under {specs.FullName} (git-ignored); "
                         + $"run 'hypha fetch --tag {tag}' (not --no-specs) to obtain them")
                     .Report(this.logger, this.Artifact, tag);
+            }
+
+            if (!File.Exists(Path.Combine(specs.FullName, TransformationPdf)))
+            {
+                NoTransformationMessage(this.logger, TransformationPdf, tag, tag, null);
             }
 
             var executable = await this.uv.EnsureAsync(cancellationToken);

@@ -76,11 +76,11 @@ namespace Hypha.Mcp.Resources
         [Description(
             "A page of the SysML v2 / KerML knowledge base: a metaclass (metamodel), a standard-library declaration "
             + "(model-library, by qualified name: up to 160 lines of its package's source from the declaration on, "
-            + "which hypha_lookup reads further), a KerML or SysML specification clause (kerml, sysml2, by number), "
+            + "which hypha_lookup reads further), a KerML or SysML specification clause (kerml, sysml2, or sysml2-transformation for the SysML v1 to v2 mapping, by number), "
             + "or a worked example model the release ships (examples, by its page name).")]
         public ResourceContents Page(
             [Description("The release, such as 2026-05.")] string tag,
-            [Description("What the page is.")][AllowedValues(HyphaAddress.Metamodel, HyphaAddress.ModelLibrary, HyphaAddress.Kerml, HyphaAddress.Sysml, HyphaAddress.Examples)] string kind,
+            [Description("What the page is.")][AllowedValues(HyphaAddress.Metamodel, HyphaAddress.ModelLibrary, HyphaAddress.Kerml, HyphaAddress.Sysml, HyphaAddress.Transformation, HyphaAddress.Examples)] string kind,
             [Description("The metaclass, the declaration's qualified name, the clause number, or the example's page name.")] string name) =>
             Answer.Ask(() =>
             {

@@ -42,42 +42,60 @@ def assemble_lines(
     repeat_ratio: float = 0.3,
 ) -> list[Line]:
     """Return the document's body lines in reading order, headers/footers/page numbers removed."""
-    per_page = [_page_lines(chars, y_tolerance) for chars in pages]
-    keep = _chrome_filter(per_page, repeat_ratio)
-    return [line for page_lines in per_page for line in page_lines if keep(line)]
+    bodies = _strip_chrome(pages, y_tolerance, repeat_ratio)
+    return [
+        line
+        for chars, body in zip(pages, bodies, strict=True)
+        for line in _page_lines(body, _column_boundary(chars, y_tolerance), y_tolerance)
+    ]
 
 
-def _chrome_filter(per_page: list[list[Line]], repeat_ratio: float):
-    """Build a predicate that rejects page chrome (running headers/footers and bare page numbers)."""
-    page_count = len(per_page)
+def _strip_chrome(pages: list[list[Char]], y_tolerance: float, repeat_ratio: float) -> list[list[Char]]:
+    """Drop each page's running header and footer: a first or last row that enough pages share.
+
+    Only those two rows are considered. A row further in is body text however often it repeats: a
+    template label, a closing brace or a table cell that holds only a number. A page's columns are
+    split afterwards, since a footer that spans both would be cut in two and no longer recognised.
+    """
+    per_page = [_text_rows(chars, y_tolerance) for chars in pages]
+
     # Key on a digit-normalized form so running footers/headers that embed the page number
-    # ("Kernel Modeling Language v1.0 11", "... 12", ...) are recognised as the same repeated line.
+    # ("Kernel Modeling Language v1.0 11", "... 12", ...) are recognised as the same repeated row.
     frequency: Counter[str] = Counter()
-    for page_lines in per_page:
-        for key in {_normalize(line.text) for line in page_lines}:
+    for rows in per_page:
+        for key in {_row_key(row) for row in rows[:1] + rows[-1:]}:
             frequency[key] += 1
-    threshold = max(2, math.ceil(repeat_ratio * page_count))
+    threshold = max(2, math.ceil(repeat_ratio * len(pages)))
 
-    def keep(line: Line) -> bool:
-        if line.text.strip().isdigit():
-            return False
-        if page_count > 1 and frequency[_normalize(line.text)] >= threshold:
-            return False
-        return True
+    bodies: list[list[Char]] = []
+    for rows in per_page:
+        last = len(rows) - 1
+        bodies.append(
+            [
+                char
+                for index, row in enumerate(rows)
+                if index not in (0, last) or frequency[_row_key(row)] < threshold
+                for char in row
+            ]
+        )
+    return bodies
 
-    return keep
+
+def _text_rows(chars: list[Char], y_tolerance: float) -> list[list[Char]]:
+    """The page's rows that hold any text, top to bottom."""
+    return [row for row in _cluster_rows(chars, y_tolerance) if any(not char.text.isspace() for char in row)]
+
+
+def _row_key(row: list[Char]) -> str:
+    return _normalize(_build_line(row).text)
 
 
 def _normalize(text: str) -> str:
     return _DIGITS.sub("#", text)
 
 
-def _page_lines(chars: list[Char], y_tolerance: float) -> list[Line]:
-    """Assemble one page's chars into ordered lines, splitting columns when a gutter is present."""
-    if not chars:
-        return []
-
-    boundary = _column_boundary(chars, y_tolerance)
+def _page_lines(chars: list[Char], boundary: float | None, y_tolerance: float) -> list[Line]:
+    """Assemble one page's chars into ordered lines, split into columns at ``boundary`` when it has one."""
     if boundary is None:
         columns = [chars]
     else:

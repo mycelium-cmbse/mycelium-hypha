@@ -239,8 +239,10 @@ kind of test tolerates non-deterministic output.
   the *full effective* feature set (read it directly; do not re-walk the generalization chain),
   **Operations** (signature + `bodyCondition` OCL), and Constraints (OCL). `index.md` + `index.json`
   resolve a name → element.
-- `knowledge/spec/{kerml,sysml2}/<clause>.md`: verbatim clause text + front matter
+- `knowledge/spec/{kerml,sysml2,sysml2-transformation}/<clause>.md`: verbatim clause text + front matter
   (`clause`, `title`, `document`, `version`, `pages`, `normative`), plus `index.md` / `index.json`.
+  `sysml2-transformation` (SysML v2 Part 2, the SysML v1 to v2 mapping) is optional: a release is
+  complete without it, searches read it only when it is named, and no cross-reference links to it.
 - `knowledge/<tag>/textual-notation/grammar-{kerml,sysml,graphical}.md`: every production grouped by
   specification clause, with the metaclass it builds, the clause it is defined in and the metamodel
   features it populates. All three are **stated by the grammar**, not matched on a name.
