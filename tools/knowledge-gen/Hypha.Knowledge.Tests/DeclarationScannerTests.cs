@@ -331,6 +331,229 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public void An_expression_body_in_a_value_is_not_the_body_of_the_feature_it_values()
+        {
+            // The shape of TradeStudies.sysml and Time.sysml: an argument after "->" or a select
+            // shorthand ".?" opens an expression's body, while "= UTC { ... }" opens the feature's own.
+            const string text = """
+                package P {
+                    requirement def R {
+                        attribute :>> best = alternatives->minimize { in ref x; x };
+                        attribute chosen = alternatives->selectOne { in ref y; y };
+                        attribute picked = alternatives.?{ in ref z; z };
+                        attribute after;
+                    }
+                    attribute def D {
+                        :>> mRef = UTC { attribute kept; }
+                    }
+                }
+                """;
+
+            var declared = this.scanner
+                .Scan(text, ["requirement def", "attribute def", "attribute"], ReservedWords)
+                .Select(declaration => declaration.QualifiedName)
+                .ToList();
+
+            Assert.That(declared, Is.EqualTo(new[]
+            {
+                "P", "P::R", "P::R::chosen", "P::R::picked", "P::R::after", "P::D", "P::D::mRef::kept",
+            }));
+        }
+
+        [Test]
+        public void A_body_that_refers_to_a_feature_is_named_after_it()
+        {
+            // The metamodel's naming features: a requirement's constraint after require or assume,
+            // the performed action after perform, exhibit or include, and a variant's referenced
+            // feature, each the last segment of a qualified name or a chain. "require constraint"
+            // declares an unnamed constraint, whose body has no name to index under.
+            const string text = """
+                package P {
+                    part def Vehicle {
+                        perform providePower { attribute load; }
+                        exhibit states.running { attribute speed; }
+                        include Cases::drive { attribute route; }
+                        variant Engines::v8 { attribute cylinders; }
+                        assume budget.limit { attribute margin; }
+                        require constraint { attribute anonymous; }
+                        perform action named { attribute own; }
+                    }
+                }
+                """;
+
+            var declared = this.scanner
+                .Scan(text, ["part def", "perform action", "attribute"], [.. ReservedWords, "constraint"])
+                .Select(declaration => declaration.QualifiedName)
+                .ToList();
+
+            Assert.That(declared, Is.EqualTo(new[]
+            {
+                "P",
+                "P::Vehicle",
+                "P::Vehicle::providePower::load",
+                "P::Vehicle::running::speed",
+                "P::Vehicle::drive::route",
+                "P::Vehicle::v8::cylinders",
+                "P::Vehicle::limit::margin",
+                "P::Vehicle::named",
+                "P::Vehicle::named::own",
+            }));
+        }
+
+        [Test]
+        public void A_body_takes_the_name_its_statement_declares_and_looks_past_an_expression_in_its_value()
+        {
+            // A usage declared without a keyword is named by its own name, not by what it redefines;
+            // a function named by a qualified name still takes an expression body; and the feature's
+            // own body may follow an expression body in its value.
+            const string text = """
+                package P {
+                    action def D {
+                        in u :>> input { attribute z; }
+                        attribute :>> best = xs->SequenceFunctions::select { in ref q; q };
+                        attribute :>> chosen = xs->select { in ref r; r } { attribute kept; }
+                        attribute after;
+                    }
+                }
+                """;
+
+            var declared = this.scanner
+                .Scan(text, ["action def", "attribute"], [.. ReservedWords, "attribute", "action"])
+                .Select(declaration => declaration.QualifiedName)
+                .ToList();
+
+            Assert.That(declared, Is.EqualTo(new[]
+            {
+                "P", "P::D", "P::D::u::z", "P::D::chosen::kept", "P::D::after",
+            }));
+        }
+
+        [Test]
+        public void A_body_that_only_subsets_is_not_named_after_the_feature_it_subsets()
+        {
+            // Only a redefinition lends its name to a feature that has none of its own.
+            const string text = "package P { part def D { part :> wheels { attribute x; } attribute after; } }";
+
+            var declared = this.scanner
+                .Scan(text, ["part def", "part", "attribute"], [.. ReservedWords, "part", "attribute"])
+                .Select(declaration => declaration.QualifiedName)
+                .ToList();
+
+            Assert.That(declared, Is.EqualTo(new[] { "P", "P::D", "P::D::after" }));
+        }
+
+        [Test]
+        public void A_body_that_redefines_several_features_is_named_after_the_first()
+        {
+            // The shape of ShapeItems.sysml: ref :>> Disc::edges, ConeOrCylinder::faces::edges { ... }.
+            const string text =
+                "package P { part def D { ref :>> A::first, B::second { attribute m; } attribute after; } }";
+
+            var declared = this.scanner
+                .Scan(text, ["part def", "attribute"], [.. ReservedWords, "attribute"])
+                .Select(declaration => declaration.QualifiedName)
+                .ToList();
+
+            Assert.That(declared, Is.EqualTo(new[] { "P", "P::D", "P::D::first::m", "P::D::after" }));
+        }
+
+        [Test]
+        public void Redefinition_bodies_nested_in_each_other_qualify_by_each_redefined_feature()
+        {
+            const string text = """
+                package P {
+                    part def D {
+                        attribute :>> a {
+                            attribute :>> b { attribute c; }
+                            part inner { attribute d; }
+                            attribute e;
+                        }
+                        attribute after;
+                    }
+                }
+                """;
+
+            var declared = this.scanner
+                .Scan(text, ["part def", "part", "attribute"], [.. ReservedWords, "part", "attribute"])
+                .Select(declaration => declaration.QualifiedName)
+                .ToList();
+
+            Assert.That(declared, Is.EqualTo(new[]
+            {
+                "P", "P::D", "P::D::a::b::c", "P::D::a::inner", "P::D::a::inner::d", "P::D::a::e", "P::D::after",
+            }));
+        }
+
+        [Test]
+        public void Quoted_names_name_bodies_without_their_quotes()
+        {
+            const string text = """
+                package P {
+                    attribute def D {
+                        attribute :>> 'unit factors' { attribute m; }
+                        perform 'take off' { attribute n; }
+                        attribute <'q s'> { attribute o; }
+                    }
+                }
+                """;
+
+            var declared = this.scanner
+                .Scan(text, ["attribute def", "attribute"], [.. ReservedWords, "attribute"])
+                .Select(declaration => declaration.QualifiedName)
+                .ToList();
+
+            Assert.That(declared, Is.EqualTo(new[]
+            {
+                "P", "P::D", "P::D::unit factors::m", "P::D::take off::n", "P::D::q s", "P::D::q s::o",
+            }));
+        }
+
+        [Test]
+        public void The_real_library_files_qualify_their_declarations_by_the_bodies_they_are_in()
+        {
+            const string tag = "2026-05";
+            var layout = Repository.Layout!;
+            var library = layout.ModelLibrarySources(tag);
+            var index = layout.MetamodelIndex(tag);
+
+            if (!library.Exists || !index.Exists)
+            {
+                Assert.Ignore($"the standard library or the metamodel index of {tag} is not there");
+                return;
+            }
+
+            var parser = new GrammarParser();
+            var reserved = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var grammarFile in new[] { "KerML-textual-bnf.kebnf", "SysML-textual-bnf.kebnf" })
+            {
+                reserved.UnionWith(parser.ReservedKeywords(File.ReadAllText(layout.Grammar(tag, grammarFile).FullName)));
+            }
+
+            var forms = new SurfaceForms()
+                .Index(new KnowledgeReader().ReadElements(index).Elements.Select(element => element.Name))
+                .Forms.Values;
+
+            HashSet<string> Declared(params string[] path) =>
+                this.scanner.Scan(File.ReadAllText(Path.Combine([library.FullName, .. path])), forms, reserved)
+                    .Select(declaration => declaration.QualifiedName)
+                    .ToHashSet(StringComparer.Ordinal);
+
+            var ports = Declared("Systems Library", "Ports.sysml");
+            var tradeStudies = Declared("Domain Libraries", "Analysis", "TradeStudies.sysml");
+            var units = Declared("Domain Libraries", "Quantities and Units", "USCustomaryUnits.sysml");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(ports, Does.Contain("Ports::Port::outgoingTransfersFromSelf::source"));
+                Assert.That(ports, Does.Not.Contain("Ports::Port::source"));
+                Assert.That(tradeStudies, Does.Contain("TradeStudies::TradeStudy"));
+                Assert.That(tradeStudies, Does.Not.Contain("TradeStudies::TradeStudy::a"));
+                Assert.That(units, Does.Contain("USCustomaryUnits::acre (based on US survey foot)"));
+                Assert.That(units.Where(name => !name.StartsWith("USCustomaryUnits", StringComparison.Ordinal)), Is.Empty);
+            });
+        }
+
+        [Test]
         public void A_short_name_before_the_name_does_not_hide_the_declaration()
         {
             // From USCustomaryUnits.sysml, ISQBase.sysml and StandardViewDefinitions.sysml; a

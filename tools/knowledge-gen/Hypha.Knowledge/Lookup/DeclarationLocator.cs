@@ -305,25 +305,37 @@ namespace Hypha.Knowledge.Lookup
 
         /// <summary>
         /// The name preceded by the keyword that declares it (optionally with <c>all</c> or a short
-        /// name in between), or the bare name without a keyword.
+        /// name in between), the same keyword followed by the name as a short name only
+        /// (<c>attribute &lt;only&gt; { ... }</c>, which the declaration scanner indexes under it), or
+        /// the bare name without a keyword.
         /// </summary>
         /// <param name="name">The declared name, quoted or not.</param>
         /// <param name="keyword">
         /// The keyword the index recorded for the declaration; empty or whitespace to match the bare name.
         /// </param>
         /// <returns>The compiled pattern.</returns>
-        private static Regex Declared(string name, string keyword) =>
-            Pattern(
-                string.IsNullOrWhiteSpace(keyword)
-                    ? NamePattern(name)
-                    : $@"(?<![\w]){KeywordPattern(keyword)}\s+(?:all\s+)?(?:<[^>]*>\s*)?{NamePattern(name)}");
+        private static Regex Declared(string name, string keyword)
+        {
+            if (string.IsNullOrWhiteSpace(keyword))
+            {
+                return Pattern(NamePattern(name));
+            }
+
+            var escaped = Regex.Escape(name.Trim('\''));
+
+            return Pattern(
+                $@"(?<![\w]){KeywordPattern(keyword)}\s+(?:all\s+)?"
+                + $@"(?:(?:<[^>]*>\s*)?{NamePattern(name)}|<\s*(?:'{escaped}'|{escaped})\s*>(?!\s*(?:'|\w)))");
+        }
 
         /// <summary>
         /// An enclosing scope the index has no keyword for: its name, but not where a relationship
         /// keyword (<c>specializes Usage</c>, <c>subsets x</c>, <c>import P::*</c>, ...) refers to it;
-        /// or the feature a redefinition without a name of its own redefines
-        /// (<c>ref port :&gt;&gt; participant { ... }</c>, <c>attribute redefines Item::self { ... }</c>),
-        /// whose name the redefinition takes and the index qualifies its members by.
+        /// or the feature a feature without a name of its own takes its name from, and the index
+        /// qualifies its members by: the one it redefines (<c>ref port :&gt;&gt; participant { ... }</c>,
+        /// <c>attribute redefines Item::self { ... }</c>) or the one <c>require</c>, <c>assume</c>,
+        /// <c>perform</c>, <c>exhibit</c>, <c>include</c> or <c>variant</c> refers to
+        /// (<c>perform providePower { ... }</c>), the last segment of a qualified name or a chain.
         /// </summary>
         /// <param name="name">The scope's name, quoted or not.</param>
         /// <returns>The pattern's source text.</returns>
@@ -335,7 +347,8 @@ namespace Hypha.Knowledge.Lookup
                 + @"|intersects|differences|conjugates|chains|crosses|disjoint\s+from|inverse\s+of|typed\s+by"
                 + @"|defined\s+by|featured\s+by|for|import|alias|of|from|to|by)\s+)"
                 + NamePattern(name)
-                + @"|(?::>>|\bredefines\b)\s*(?:(?:'[^']*'|\w+)::)*"
+                + @"|(?::>>|\b(?:redefines|require|assume|perform|exhibit|include|variant)\b)\s*"
+                + @"(?:(?:'[^']*'|\w+)(?:::|\.))*"
                 + $@"(?:'{escaped}'|(?<![\w']){escaped}(?![\w'])))";
         }
 

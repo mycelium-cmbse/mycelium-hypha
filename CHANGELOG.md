@@ -55,16 +55,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **The model-library index qualifies a declaration by the body it is in** (`fixes #345`): a body that
   no declaration opened lent its members to the scope around it, and a short name (`<USCU>`,
-  `<isq>`) hid the declaration that followed it. A redefinition without a name of its own now names
-  its body after the feature it redefines, as SysML does (`Ports::Port::outgoingTransfersFromSelf::source`,
-  `MeasurementReferences::SimpleUnit::unitPowerFactors::exponent`), and what an expression body
-  declares (the parameter `a` of `selectOne {in ref a ...}` in `TradeStudies`) is no longer indexed.
-  Declarations with a short name are indexed under their name: on 2026-05, 262 SI and some 150 US
-  customary entries, nearly all units (`SI::'pascal second'`), the standard view definitions and
-  several metadata definitions that were missing, and 47 US customary declarations that were
-  indexed without their package. `hypha_lookup` follows a scope named after the feature it
-  redefines to the declaration. `hypha generate model-library` rewrites the index of an installed
-  release.
+  `<isq>`) hid the declaration that followed it. A body takes the name its statement declares, also
+  without a keyword (`in u :>> input { ... }`); a body that declares none is now named as the
+  metamodel names a feature written without a name: after the first feature it redefines
+  (`Ports::Port::outgoingTransfersFromSelf::source`,
+  `MeasurementReferences::SimpleUnit::unitPowerFactors::exponent`), or after the feature that
+  `require`, `assume`, `perform`, `exhibit`, `include` or `variant` refers to. What an expression body
+  declares (the parameter `a` of `selectOne {in ref a ...}` in `TradeStudies`) is no longer indexed,
+  and an expression body in a feature's value (`= xs->minimize { ... }`,
+  `= xs->SequenceFunctions::select { ... }`, `xs.?{ ... }`) is no longer taken for the feature's
+  body, nor hides the body that follows it. Declarations with a short name are indexed under their name: on
+  every release from 2026-04, 262 SI and some 150 US customary entries, nearly all units
+  (`SI::'pascal second'`), the standard view definitions and several metadata definitions that were
+  missing, and 47 US customary declarations that were indexed without their package; a declaration
+  with only a short name is indexed under it. `hypha_lookup` follows a scope named after the feature
+  it takes its name from, and finds a declaration that has only a short name. `hypha generate
+  model-library` rewrites the index of an installed release.
 - **The model-library index holds the analysis, verification, reference, message and end declarations**
   (`fixes #335`): the scanner knew only the keywords derived from the metaclass names, so `analysis def`,
   `analysis`, `verification def`, `verification`, `ref` and `message`, which the grammar spells
