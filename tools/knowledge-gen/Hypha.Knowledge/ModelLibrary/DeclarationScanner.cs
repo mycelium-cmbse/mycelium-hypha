@@ -60,8 +60,12 @@ namespace Hypha.Knowledge.ModelLibrary
         /// SysML keywords the grammar spells differently than <see cref="TextualNotation.ISurfaceForms"/>'s
         /// mechanical CamelCase-word derivation would produce, so they are missed unless listed here
         /// too. Verified against <c>SysML-textual-bnf.kebnf</c>: <c>'calc' 'def'</c> builds
-        /// <c>CalculationDefinition</c> (not "calculation def"), <c>'enum' 'def'</c> builds
-        /// <c>EnumerationDefinition</c> (not "enumeration def").
+        /// <c>CalculationDefinition</c> (not "calculation def"), <c>'enum' 'def'</c>
+        /// <c>EnumerationDefinition</c> (not "enumeration def"), <c>'analysis' 'def'</c>
+        /// <c>AnalysisCaseDefinition</c> (not "analysis case def"), <c>'verification' 'def'</c>
+        /// <c>VerificationCaseDefinition</c> (not "verification case def"), <c>'ref'</c>
+        /// <c>ReferenceUsage</c> (not "reference") and <c>'message'</c> a <c>FlowUsage</c>; each usage
+        /// is written with the first word alone.
         /// </summary>
         private static readonly string[] IrregularSysmlKeywords =
         [
@@ -69,7 +73,22 @@ namespace Hypha.Knowledge.ModelLibrary
             "calc",
             "enum def",
             "enum",
+            "analysis def",
+            "analysis",
+            "verification def",
+            "verification",
+            "ref",
+            "message",
         ];
+
+        /// <summary>
+        /// The end keyword (KerML <c>EndFeaturePrefix</c>, SysML <c>EndUsagePrefix</c>), which both
+        /// grammars allow in two shapes: <c>end source : Anything;</c> declares the end itself, while
+        /// <c>end theCauses [*] occurrence theCause</c> names the end's cross feature first and lets the
+        /// keyword that follows (<c>occurrence</c>, <c>feature</c>, ...) declare the end. Only the first
+        /// shape declares the name right after <c>end</c>.
+        /// </summary>
+        private const string EndKeyword = "end";
 
         /// <summary>
         /// SysML's named-membership keywords (Clause 8.2.2.20-8.2.2.24: Requirements, Cases, Analysis
@@ -106,7 +125,7 @@ namespace Hypha.Knowledge.ModelLibrary
         /// <param name="modelText">The verbatim KerML/SysML source.</param>
         /// <param name="surfaceForms">
         /// This release's SysML surface forms (e.g. <c>"part def"</c>, <c>"action"</c>). The KerML core,
-        /// irregular SysML and membership keywords are always recognised in addition, and the longest
+        /// irregular SysML, membership and end keywords are always recognised in addition, and the longest
         /// phrase is tried first.
         /// </param>
         /// <param name="reservedKeywords">
@@ -164,6 +183,17 @@ namespace Hypha.Knowledge.ModelLibrary
 
                             if (name is not null)
                             {
+                                if (string.Equals(match.Value.Keyword, EndKeyword, StringComparison.Ordinal))
+                                {
+                                    // A cross feature: the keyword further on declares the end.
+                                    var declaring = FindKeywordBeforeStatementEnd(tokens, index, keywords);
+                                    if (declaring >= 0)
+                                    {
+                                        index = declaring;
+                                        continue;
+                                    }
+                                }
+
                                 index = SkipToBodyOrStatementEnd(tokens, index, out var opensBody);
 
                                 if (opensBody || !RequiresBodyToDeclare.Contains(match.Value.Keyword))
@@ -204,7 +234,7 @@ namespace Hypha.Knowledge.ModelLibrary
         }
 
         /// <summary>
-        /// This release's surface forms plus the always-on KerML core vocabulary, split into words and
+        /// This release's surface forms plus the always-on keywords, split into words and
         /// ordered longest-first so e.g. "standard library package" is tried before "package".
         /// </summary>
         /// <param name="surfaceForms">This release's SysML surface forms.</param>
@@ -214,6 +244,7 @@ namespace Hypha.Knowledge.ModelLibrary
             return CoreKeywords
                 .Concat(IrregularSysmlKeywords)
                 .Concat(MembershipKeywords)
+                .Append(EndKeyword)
                 .Concat(surfaceForms)
                 .Where(form => !string.IsNullOrWhiteSpace(form))
                 .Distinct(StringComparer.Ordinal)
@@ -310,6 +341,33 @@ namespace Hypha.Knowledge.ModelLibrary
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Where the first keyword between <paramref name="index"/> and the next <c>{</c> or <c>;</c>
+        /// starts, if there is one.
+        /// </summary>
+        /// <param name="tokens">The model's tokens.</param>
+        /// <param name="index">Where to start looking: just past a declared name.</param>
+        /// <param name="keywords">The keyword table, longest phrase first.</param>
+        /// <returns>The keyword's token index, or <c>-1</c> when the statement or body begins first.</returns>
+        private static int FindKeywordBeforeStatementEnd(
+            IReadOnlyList<Token> tokens, int index, List<(string[] Words, string Keyword)> keywords)
+        {
+            for (; index < tokens.Count; index++)
+            {
+                if (tokens[index].Kind is TokenKind.OpenBrace or TokenKind.Semicolon)
+                {
+                    return -1;
+                }
+
+                if (tokens[index].Kind == TokenKind.Word && MatchKeyword(tokens, index, keywords) is not null)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
         }
 
         /// <summary>

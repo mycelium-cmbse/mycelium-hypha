@@ -53,6 +53,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   README, the repository README and the unreleased security profile no longer call it a preview.
 
 ### Fixed
+- **The model-library index holds the analysis, verification, reference, message and end declarations**
+  (`fixes #335`): the scanner knew only the keywords derived from the metaclass names, so `analysis def`,
+  `analysis`, `verification def`, `verification`, `ref` and `message`, which the grammar spells
+  differently, declared nothing, and an end declared without a further keyword
+  (`end source : Anything;`) was missed. `hypha_lookup` and `hypha_search` now find
+  `AnalysisCases::AnalysisCase`, `TradeStudies::TradeStudy`, `VerificationCases::VerificationCase`,
+  `Parts::Part::self` and `Flows::messages`, and the members of these bodies are qualified by them
+  rather than by their package. An end that names its cross feature first (`end theCauses [*]
+  occurrence theCause`) is indexed under the end's own name. A test checks every declaring keyword of
+  the SysML grammar against the scanner. `hypha generate model-library` rewrites the index of an
+  installed release.
 - **The extracted specification text keeps its repeated lines** (`refs #311`): the header and footer
   filter dropped a line that 30% of the pages share wherever it stood, which took the labels of nearly
   every mapping clause out of SysML v2 Part 2, and from the texts already released some 720 closing
