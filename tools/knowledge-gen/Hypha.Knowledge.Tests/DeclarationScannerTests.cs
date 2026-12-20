@@ -401,6 +401,48 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public void A_referred_feature_names_a_body_before_a_redefined_one_and_a_keyword_variant_has_no_name()
+        {
+            // PerformActionUsage::namingFeature takes the performed action before Usage's default,
+            // and Usage::namingFeature gives a variant without a reference subsetting no name, even
+            // when it redefines a feature.
+            const string text = """
+                package P {
+                    part def Vehicle {
+                        perform providePower :>> other { attribute load; }
+                        variant part :>> engine { attribute cylinders; }
+                        attribute after;
+                    }
+                }
+                """;
+
+            var declared = this.scanner
+                .Scan(text, ["part def", "part", "attribute"], [.. ReservedWords, "part", "attribute"])
+                .Select(declaration => declaration.QualifiedName)
+                .ToList();
+
+            Assert.That(declared, Is.EqualTo(new[]
+            {
+                "P", "P::Vehicle", "P::Vehicle::providePower::load", "P::Vehicle::after",
+            }));
+        }
+
+        [Test]
+        public void A_short_name_keeps_a_redefinition_from_naming_the_declaration()
+        {
+            // Feature::effectiveName takes no name from the redefined feature once a short name is
+            // declared, and Element::qualifiedName then uses the short name.
+            const string text = "package P { part def D { attribute <x> :>> y { attribute z; } } }";
+
+            var declared = this.scanner
+                .Scan(text, ["part def", "attribute"], [.. ReservedWords, "attribute"])
+                .Select(declaration => declaration.QualifiedName)
+                .ToList();
+
+            Assert.That(declared, Is.EqualTo(new[] { "P", "P::D", "P::D::x", "P::D::x::z" }));
+        }
+
+        [Test]
         public void A_body_takes_the_name_its_statement_declares_and_looks_past_an_expression_in_its_value()
         {
             // A usage declared without a keyword is named by its own name, not by what it redefines;

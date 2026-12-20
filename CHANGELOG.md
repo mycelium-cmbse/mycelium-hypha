@@ -60,9 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   metamodel names a feature written without a name: after the first feature it redefines
   (`Ports::Port::outgoingTransfersFromSelf::source`,
   `MeasurementReferences::SimpleUnit::unitPowerFactors::exponent`), or after the feature that
-  `require`, `assume`, `perform`, `exhibit`, `include` or `variant` refers to. What an expression body
-  declares (the parameter `a` of `selectOne {in ref a ...}` in `TradeStudies`) is no longer indexed,
-  and an expression body in a feature's value (`= xs->minimize { ... }`,
+  `require`, `assume`, `perform`, `exhibit`, `include` or `variant` refers to, which wins over a
+  redefinition (a variant written with a keyword refers to nothing and has no name). What an
+  expression body declares (the parameter `a` of `selectOne {in ref a ...}` in `TradeStudies`) is no
+  longer indexed, and an expression body in a feature's value (`= xs->minimize { ... }`,
   `= xs->SequenceFunctions::select { ... }`, `xs.?{ ... }`) is no longer taken for the feature's
   body, nor hides the body that follows it. Declarations with a short name are indexed under their name: on
   every release from 2026-04, 262 SI and some 150 US customary entries, nearly all units

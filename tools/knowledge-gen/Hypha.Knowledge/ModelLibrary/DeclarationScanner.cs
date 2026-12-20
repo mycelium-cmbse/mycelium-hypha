@@ -95,7 +95,10 @@ namespace Hypha.Knowledge.ModelLibrary
         /// feature they refer to: <c>require</c> and <c>assume</c> (<c>ConstraintUsage::namingFeature</c>
         /// in a requirement), <c>perform</c>, <c>exhibit</c> and <c>include</c>
         /// (<c>PerformActionUsage::namingFeature</c>, the performed action) and <c>variant</c>
-        /// (<c>Usage::namingFeature</c>, a variant's referenced feature).
+        /// (<c>Usage::namingFeature</c>, a variant's referenced feature). Each of these overrides takes the
+        /// referred feature before the redefined one, so a statement with both is named after the
+        /// referred feature; and a variant written with a keyword (<c>variant part :&gt;&gt; y { ... }</c>)
+        /// refers to nothing, so it has no name at all, even when it redefines a feature.
         /// </summary>
         private static readonly HashSet<string> ReferringKeywords =
             new(StringComparer.Ordinal) { "require", "assume", "perform", "exhibit", "include", "variant" };
@@ -332,7 +335,10 @@ namespace Hypha.Knowledge.ModelLibrary
         /// succession forms). Unlike every other reserved word, it is a prefix flag on the name that
         /// follows, not a sign that there is no name at all. A short name (<c>&lt;isq&gt;</c>, the
         /// grammar's <c>'&lt;' declaredShortName '&gt;' declaredName?</c>) is skipped too: the name
-        /// after it is the one returned, and the short name only when no name follows it.
+        /// after it is the one returned, and the short name only when no name follows it. That is the
+        /// metamodel's qualified name: <c>Element::qualifiedName</c> is built from
+        /// <c>escapedName()</c>, the name or, when there is none, the short name. A short name also
+        /// keeps a feature from being named after a feature it redefines (<c>Feature::effectiveName</c>).
         /// </remarks>
         private static string? ReadDeclaredName(
             IReadOnlyList<Token> tokens,
@@ -429,13 +435,24 @@ namespace Hypha.Knowledge.ModelLibrary
             for (var at = 0; at < statement.Count; at++)
             {
                 var position = statement[at];
-                if (tokens[position] is { Kind: TokenKind.Word } referring
-                    && ReferringKeywords.Contains(referring.Text)
-                    && at + 1 < statement.Count
-                    && !(tokens[statement[at + 1]].Kind == TokenKind.Word
-                        && reservedKeywords.Contains(tokens[statement[at + 1]].Text)))
+                if (tokens[position] is not { Kind: TokenKind.Word } referring
+                    || !ReferringKeywords.Contains(referring.Text)
+                    || at + 1 >= statement.Count)
+                {
+                    continue;
+                }
+
+                if (!(tokens[statement[at + 1]].Kind == TokenKind.Word
+                    && reservedKeywords.Contains(tokens[statement[at + 1]].Text)))
                 {
                     return LastSegment(tokens, statement[at + 1], brace);
+                }
+
+                if (referring.Text == "variant")
+                {
+                    // A variant usage written with a keyword has no reference subsetting, so
+                    // Usage::namingFeature gives it no name, whatever it redefines.
+                    return null;
                 }
             }
 
