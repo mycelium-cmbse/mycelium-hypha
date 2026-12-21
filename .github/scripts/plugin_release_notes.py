@@ -14,10 +14,12 @@ found from this script's own location.
 
 import json
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 REPOSITORY = 'https://github.com/mycelium-cmbse/mycelium-hypha'
+ITEM = re.compile(r'\s*(?:[-*+]|\d+[.)])\s')
 
 
 def changelog_section(changelog, version):
@@ -35,6 +37,41 @@ def changelog_section(changelog, version):
             return '\n'.join(body).strip() or None
 
     return None
+
+
+def unwrapped(markdown):
+    """The Markdown with each paragraph and list item on one line.
+
+    The changelog is wrapped at about 100 characters, and GitHub shows every line break of a
+    release's notes as one. A line continues the paragraph or list item before it unless it is
+    blank, a heading, a list item, a table row or a fence; fenced code is kept as it is.
+    """
+    lines = []
+    fenced = False
+    joinable = False
+
+    for line in markdown.splitlines():
+        stripped = line.strip()
+
+        if stripped.startswith('```'):
+            fenced = not fenced
+            lines.append(line)
+            joinable = False
+        elif fenced:
+            lines.append(line)
+        elif not stripped or stripped.startswith(('#', '|')):
+            lines.append(line)
+            joinable = False
+        elif ITEM.match(line):
+            lines.append(line.rstrip())
+            joinable = True
+        elif joinable:
+            lines[-1] = f'{lines[-1]} {stripped}'
+        else:
+            lines.append(line.rstrip())
+            joinable = True
+
+    return '\n'.join(lines)
 
 
 def release_notes(version, hypha_version, section):
@@ -64,7 +101,7 @@ def release_notes(version, hypha_version, section):
         '',
         '## Changes',
         '',
-        section,
+        unwrapped(section),
         '',
     ])
 

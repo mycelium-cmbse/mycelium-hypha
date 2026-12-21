@@ -51,7 +51,8 @@ specification text until they are generated again, for example by installing the
 ### Changed
 - **The release workflows publish the releases** (`refs #347`): the Release workflow publishes the
   tools release, and pushing a plugin tag publishes the plugin release with its Claude Desktop bundle
-  and notes written from its `CHANGELOG.md` section, each with every asset attached at once, since
+  and notes written from its `CHANGELOG.md` section (each paragraph and item on one line, since GitHub
+  shows every line break of a release's notes), each with every asset attached at once, since
   releases are immutable. There are no drafts to publish by hand any more. The tools release is not
   marked latest, so the plugin's stays the one the README points to.
 - **The tools package reaches nuget.org through trusted publishing** (`refs #347`): a key that lasts
@@ -74,6 +75,9 @@ specification text until they are generated again, for example by installing the
   README, the repository README and the unreleased security profile no longer call it a preview.
 
 ### Fixed
+- **`CITATION.cff` names the released version** (`refs #349`): it still cited 1.1.0 of July; it now
+  cites 3.2.0, `RELEASING.md` lists it among the release change's files, and a test fails while its
+  version differs from the plugin's.
 - **The model-library index qualifies a declaration by the body it is in** (`fixes #345`): a body that
   no declaration opened lent its members to the scope around it, and a short name (`<USCU>`,
   `<isq>`) hid the declaration that followed it. A body takes the name its statement declares, also
