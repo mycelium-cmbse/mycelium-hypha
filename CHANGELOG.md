@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Publishing the VS Code extension no longer compares the tests with the tools release**
+  (`fixes #351`): the check that the bundled CLI is the named tools release compared all of `tools/`,
+  so a test changed after the release, as in plugin 3.2.0's release change, refused the extension. It
+  now leaves out the test projects and the spec-extract tests, which are never bundled.
+
 ## [3.2.0] - 2026-12-21
 
 This release starts `hypha` tools 2.2.0 (`tools-v2.2.0`), and its launcher checks the downloaded

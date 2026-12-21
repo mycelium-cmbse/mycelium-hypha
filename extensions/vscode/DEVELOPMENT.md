@@ -86,7 +86,8 @@ It uses Marketplace **Trusted Publishing**: GitHub Actions proves its identity t
   previous version. A target can be added to an already published version by a later run with only
   that target. It
   refuses to publish when `tools/` or `sources/PrimitiveTypes.xmi` differs from the
-  `tools-v<cli-version>` tag, so the bundled CLI is always exactly that release.
+  `tools-v<cli-version>` tag, so the bundled CLI is always exactly that release. The test projects
+  and the spec-extract tests are left out of the comparison, since none of them is bundled.
 - **Open VSX** (open-vsx.org) is where VSCodium, Cursor and other VS Code-compatible editors install
   from. The run publishes there with `ovsx publish --trusted-publishing`, Open VSX's Trusted
   Publishing, so no Open VSX token is stored either. The namespace `mycelium-cmbse` is verified,
