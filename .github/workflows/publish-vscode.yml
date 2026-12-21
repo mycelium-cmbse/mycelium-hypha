@@ -100,6 +100,9 @@ jobs:
           fi
 
       - name: Check the CLI matches its tools release
+        # Compares what the bundled CLI is built from: tools/ without the test projects and the
+        # spec-extract tests, which are never bundled, so a change to a test after the tools release
+        # does not hold back the extension.
         run: |
           set -euo pipefail
           tag="tools-v${HYPHA_CLI_VERSION}"
@@ -107,9 +110,10 @@ jobs:
             echo "Tag ${tag} does not exist." >&2
             exit 1
           fi
-          if ! git diff --quiet "${tag}" HEAD -- tools/ sources/PrimitiveTypes.xmi; then
+          shipped=(tools/ ':(exclude,glob)tools/**/*.Tests/**' ':(exclude)tools/spec-extract/tests' sources/PrimitiveTypes.xmi)
+          if ! git diff --quiet "${tag}" HEAD -- "${shipped[@]}"; then
             echo "tools/ differs from ${tag}; the bundled CLI would not be hypha tools ${HYPHA_CLI_VERSION}:" >&2
-            git diff --stat "${tag}" HEAD -- tools/ sources/PrimitiveTypes.xmi >&2
+            git diff --stat "${tag}" HEAD -- "${shipped[@]}" >&2
             exit 1
           fi
 

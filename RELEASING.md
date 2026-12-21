@@ -38,8 +38,8 @@ and hands the client over to `hypha serve`. The VS Code extension bundles that s
    build provenance yet: `gh attestation verify bin/linux-x64/hypha-launch --repo mycelium-cmbse/mycelium-hypha`
    fails for one built before the workflow attested them.
 3. **The VS Code extension**, built from the same tools tag: start *Publish VS Code extension* with that
-   version (`tools/` on the run's commit has to match the tag; the workflow checks). It attests each
-   VSIX before publishing; check one with
+   version (`tools/` on the run's commit, its tests aside, has to match the tag; the workflow checks).
+   It attests each VSIX before publishing; check one with
    `gh attestation verify hypha-<target>.vsix --repo mycelium-cmbse/mycelium-hypha`.
 4. **The security and deployment profile**, once the extension is published to every registry it goes
    to (see `docs/security-profile/README.md`). Before the release, review the draft,
