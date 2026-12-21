@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The security and deployment profile of VS Code extension 1.4.0** (`fixes #349`):
+  `docs/security-profile/vscode-1.4.0.md` describes extension 1.4.0 with tools 2.2.0 and plugin
+  3.2.0: the hashes of its packages, the same on the Visual Studio Marketplace and Open VSX, of the
+  launcher binaries and of the tools archives, and that each of them, the Claude Desktop bundle and
+  the tools package verify their build provenance, and their SBOM where they have one. The index
+  lists it.
+
 ### Fixed
 - **Publishing the VS Code extension no longer compares the tests with the tools release**
   (`fixes #351`): the check that the bundled CLI is the named tools release compared all of `tools/`,

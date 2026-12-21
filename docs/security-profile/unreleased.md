@@ -158,7 +158,7 @@ All requests are HTTPS `GET`s, made by `hypha_install_release` and `hypha_check_
 
 ## 11. Other clients: the launcher
 
-The Claude plugin, the Agent Plugins manifest (Copilot, Cursor, Codex), the Gemini CLI extension, the Claude Desktop bundle and the clients in `docs/other-clients.md` start the **same** `hypha serve`, with the same tools, files, network destinations and child processes as sections 3 to 9. What differs is how `hypha` reaches the machine: the VS Code extension bundles it, while these clients start a small **launcher** that downloads it. This section describes the launcher on `development`, whose `bin/hypha-launch.json` names tools **2.1.0**; a tools release changes that version, and the plugin version that ships it is named here at release. **Verified (code)** on `development` unless marked.
+The Claude plugin, the Agent Plugins manifest (Copilot, Cursor, Codex), the Gemini CLI extension, the Claude Desktop bundle and the clients in `docs/other-clients.md` start the **same** `hypha serve`, with the same tools, files, network destinations and child processes as sections 3 to 9. What differs is how `hypha` reaches the machine: the VS Code extension bundles it, while these clients start a small **launcher** that downloads it. This section describes the launcher on `development`, whose `bin/hypha-launch.json` names tools **2.2.0**; a tools release changes that version, and the plugin version that ships it is named here at release. **Verified (code)** on `development` unless marked.
 
 | | VS Code extension, next version | Launcher (the plugin and the other clients) |
 |---|---|---|
