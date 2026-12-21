@@ -121,6 +121,19 @@ namespace Hypha.Tools.Tests
         }
 
         [Test]
+        public void The_citation_names_the_plugin_version()
+        {
+            // CITATION.cff cites the repository as released: the plugin's version, at the top and in the
+            // preferred citation.
+            var version = JsonNode.Parse(Read(PackageManifests.Source))!["version"]!.GetValue<string>();
+            var cited = Regex.Matches(Read("CITATION.cff"), @"^\s*version: ""([^""]+)""", RegexOptions.Multiline)
+                .Select(match => match.Groups[1].Value)
+                .ToList();
+
+            Assert.That(cited, Is.EqualTo(new[] { version, version }));
+        }
+
+        [Test]
         public void Only_the_plugin_release_is_marked_latest()
         {
             // The README sends Claude Desktop users to the plugin's release for the bundle.

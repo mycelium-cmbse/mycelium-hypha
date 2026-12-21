@@ -62,6 +62,54 @@ def test_the_notes_name_the_tools_the_bundle_and_the_changes():
     assert notes.endswith('## Changes\n\n### Added\n- **Something new.**\n')
 
 
+def test_wrapped_paragraphs_and_list_items_are_joined():
+    markdown = (
+        'This release starts tools 2.2.0, and its launcher\n'
+        'checks the download.\n'
+        '\n'
+        '### Added\n'
+        '- **One** (`fixes #1`): a first\n'
+        '  item, wrapped.\n'
+        '- **Two**: a second item.\n'
+        '  - A nested item,\n'
+        '    wrapped too.\n'
+        '1. A numbered item\n'
+        '   over two lines.'
+    )
+
+    assert plugin_release_notes.unwrapped(markdown) == (
+        'This release starts tools 2.2.0, and its launcher checks the download.\n'
+        '\n'
+        '### Added\n'
+        '- **One** (`fixes #1`): a first item, wrapped.\n'
+        '- **Two**: a second item.\n'
+        '  - A nested item, wrapped too.\n'
+        '1. A numbered item over two lines.'
+    )
+
+
+def test_code_tables_and_headings_are_kept_as_they_are():
+    markdown = (
+        'Run:\n'
+        '```sh\n'
+        'hypha generate\n'
+        '  --tag 2026-05\n'
+        '```\n'
+        '| a | b |\n'
+        '| --- | --- |\n'
+        '### Fixed\n'
+        'after the heading'
+    )
+
+    assert plugin_release_notes.unwrapped(markdown) == markdown
+
+
+def test_the_notes_hold_the_changes_unwrapped():
+    notes = plugin_release_notes.release_notes('3.2.0', '2.2.0', '- **Something**: wrapped\n  here.')
+
+    assert notes.endswith('## Changes\n\n- **Something**: wrapped here.\n')
+
+
 def test_main_writes_the_notes_of_a_released_version(capsys):
     assert plugin_release_notes.main(['3.1.0']) == 0
 

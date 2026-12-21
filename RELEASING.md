@@ -122,6 +122,8 @@ A release therefore means: **bump the version, point the source at a new tag, an
      The pull request and the **Claude Desktop bundle** workflow run it too, and fail on a difference.
    - `CHANGELOG.md`: move the `[Unreleased]` items under a new `## [X.Y.Z] - <YYYY-MM-DD>` heading and
      leave a fresh empty `[Unreleased]`.
+   - `CITATION.cff`: set both `version` fields to `X.Y.Z` and both `date-released` fields to the
+     release date. `dotnet test` fails while a `version` differs from `manifest.source.json`.
    - Open a PR into `development` and merge it.
 3. Tag the merged commit and push the tag (the actual publish):
    ```sh
