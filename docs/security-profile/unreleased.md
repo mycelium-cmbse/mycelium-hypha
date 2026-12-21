@@ -164,7 +164,7 @@ The Claude plugin, the Agent Plugins manifest (Copilot, Cursor, Codex), the Gemi
 |---|---|---|
 | Command | `<extension folder>/out/cli/hypha serve` | `${CLAUDE_PLUGIN_ROOT}/bin/hypha-launch` (Claude Code), `./bin/hypha-launch` (Agent Plugins `mcp.json`), or the path the client's configuration names; no arguments |
 | `hypha` executable | in the VSIX | downloaded once from the GitHub release `tools-v<version>`, then cached |
-| Which `hypha` | the one in the package | the version `bin/hypha-launch.json` names (`2.1.0`), or the executable `HYPHA_BIN` names when that is set |
+| Which `hypha` | the one in the package | the version `bin/hypha-launch.json` names (`2.2.0`), or the executable `HYPHA_BIN` names when that is set |
 | Integrity check | the registry's package | the archive's SHA-256 against the one `bin/hypha-launch.json` pins for the platform, in the package's reviewed and tagged commit (`manifest.source.json` is the source, `hyphaSha256`). A mismatch, or no pinned hash, is refused |
 | Extra network access | none | on first start only: `api.github.com` (`repos/mycelium-cmbse/mycelium-hypha/releases/tags/tools-v<version>`) and the release asset from `github.com` and GitHub's download hosts |
 | Credentials | as section 7 | as section 7: the launcher also reads `GITHUB_TOKEN`, then `GH_TOKEN`, for its GitHub requests |

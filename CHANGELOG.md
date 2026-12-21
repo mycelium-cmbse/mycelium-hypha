@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-21
+
+This release starts `hypha` tools 2.2.0 (`tools-v2.2.0`), and its launcher checks the downloaded
+`hypha` against the SHA-256 the plugin pins. Installed releases keep their model-library index and
+specification text until they are generated again, for example by installing the release again with
+`hypha_install_release`, which brings in the fixed index and SysML v2 Part 2.
+
 ### Added
 - **Attested CycloneDX SBOMs beside the releases** (`fixes #347`): the tools release attaches
   `hypha-tools-<version>.cdx.json`, the SBOM of `Hypha.Tools`' NuGet dependencies, and the plugin
