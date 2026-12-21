@@ -22,11 +22,12 @@ and hands the client over to `hypha serve`. The VS Code extension bundles that s
 
 ## The order of a release
 
-1. **The tools**, as a full release (`tools-vX.Y.Z`): run the Release workflow, review the draft and
-   publish it. Check that the five archives are attached and that the release body still holds the
+1. **The tools**, as a full release (`tools-vX.Y.Z`): run the Release workflow, which publishes the
+   release itself. Check that the five archives and the SBOM are attached and that the release body still holds the
    `| asset | SHA256 |` table: the launchers of plugin 3.1.0 and earlier read it, and later ones check
    the hashes the plugin pins instead. Check that one archive's build provenance verifies:
-   `gh attestation verify hypha-X.Y.Z-linux-x64.zip --repo mycelium-cmbse/mycelium-hypha`. Then start
+   `gh attestation verify hypha-X.Y.Z-linux-x64.zip --repo mycelium-cmbse/mycelium-hypha`, and its SBOM,
+   with `--predicate-type https://cyclonedx.org/bom` added. Then start
    the **First start** workflow with that version: on
    every platform the plugin ships a launcher for, it makes the launcher's first start against the
    published release, as a client does, then an install and a query.
@@ -66,8 +67,8 @@ Before a tools release that clients will download for the first time, verify a p
 client (Step 9, #201, holds the list of checks):
 
 1. Run the Release workflow with a pre-release version, such as `2.0.0-beta.1`. The workflow marks the
-   GitHub release as a pre-release. Review the draft and **publish** it: the launcher asks GitHub for the
-   release by its tag, which a draft does not answer to.
+   GitHub release as a pre-release, and publishes it: the launcher asks GitHub for the release by its
+   tag, which a draft would not answer to.
 2. The workflow pushes the package to nuget.org as well, as a pre-release: `dotnet tool install` and
    `dotnet tool update` pass it by unless asked for it (`--prerelease`). It stays there; nuget.org can
    unlist a version but never delete it.
@@ -130,19 +131,21 @@ A release therefore means: **bump the version, point the source at a new tag, an
    Tag **after** the PR merges, so the tagged tree already carries the bumped `version`.
 4. Users receive it via `/plugin marketplace update` → `/reload-plugins` (prompted because `version`
    changed).
-5. Pushing the tag starts the **Claude Desktop bundle** workflow (`desktop-bundle.yml`), which packs
-   `hypha-X.Y.Z.mcpb` from the tagged tree (`packaging/mcpb/manifest.json`, the launchers in `bin/` and
-   an icon) and keeps it as a workflow artifact. It refuses a tag whose version the manifest does not
-   carry, so bless the manifests (step 2) before tagging, and check that this run is green before
-   writing the release. The launchers in the bundle are the committed ones: run **Launcher binaries**
-   first if `Hypha.Launcher` changed since they were built.
-6. Write the GitHub release `vX.Y.Z` as a **draft**, then attach the bundle to it: start the workflow by
-   hand on the tag, not on a branch, since the attestation names the commit the run is on:
-   `gh workflow run desktop-bundle.yml --ref vX.Y.Z -f tag=vX.Y.Z`. It attests the build provenance of
-   `hypha-X.Y.Z.mcpb` and attaches it to the draft; it never creates a release itself, and refuses one that
-   is published, since releases are immutable. Once the bundle is attached, publish the release. Check
-   that the asset is there, since the README sends Claude Desktop users to it, and that
-   `gh attestation verify hypha-X.Y.Z.mcpb --repo mycelium-cmbse/mycelium-hypha` accepts it.
+5. Pushing the tag starts the **Claude Desktop bundle** workflow (`desktop-bundle.yml`), which
+   publishes the release. It packs `hypha-X.Y.Z.mcpb` from the tagged tree (`packaging/mcpb/manifest.json`,
+   the launchers in `bin/` and an icon), generates `hypha-launch-X.Y.Z.cdx.json`, the CycloneDX SBOM of
+   the launchers, attests the bundle's build provenance and its SBOM, and publishes the GitHub release
+   `vX.Y.Z` with both attached, marked latest. Its notes name the tools version and hold the version's
+   section of `CHANGELOG.md` (`.github/scripts/plugin_release_notes.py`), so write that section for
+   the people who update. It refuses a tag whose version the manifest does not carry, so bless the
+   manifests (step 2) before tagging, and a tag that has a release already. The launchers in the
+   bundle are the committed ones: run **Launcher binaries** first if `Hypha.Launcher` changed since
+   they were built.
+6. Check that the release is there with both assets, since the README sends Claude Desktop users to
+   it, and that `gh attestation verify hypha-X.Y.Z.mcpb --repo mycelium-cmbse/mycelium-hypha` accepts
+   the bundle, with and without `--predicate-type https://cyclonedx.org/bom`. If the run failed before
+   publishing, start it again by hand on the tag, not on a branch, since the attestation names the
+   commit the run is on: `gh workflow run desktop-bundle.yml --ref vX.Y.Z -f tag=vX.Y.Z`.
 
 ## Conventions
 
@@ -162,13 +165,19 @@ plugin's launcher downloads.
 
 Run the **Release** workflow (`workflow_dispatch`) with a SemVer version. It builds and tests the
 solution, packs `Hypha.Tools`, publishes `win-x64` / `linux-x64` / `linux-arm64` / `osx-x64` / `osx-arm64`
-self-contained single files, generates `THIRD-PARTY-NOTICES.txt` for the bundled dependency closure,
-attests the build provenance of each archive and the `.nupkg`, tags `tools-vX.Y.Z` and opens a
-**draft** release with the archives attached and their SHA-256 in the body. Review the draft and publish
-it; leave the checksum table as it is.
+self-contained single files, generates `THIRD-PARTY-NOTICES.txt` for the bundled dependency closure
+and `hypha-tools-X.Y.Z.cdx.json`, the CycloneDX SBOM of `Hypha.Tools`' NuGet dependencies, attests the
+build provenance and the SBOM of each archive and the `.nupkg`, pushes the package to nuget.org, tags
+`tools-vX.Y.Z` and publishes the release with the archives, the package, the SBOM and the notices
+attached and their SHA-256 in the body. Releases are immutable, so nothing can be added to it
+afterwards, and it is not marked latest: the plugin's release is. Each archive and the `.nupkg` also
+carry an SPDX 2.2 SBOM under `_manifest/`.
 
-- The NuGet push is skipped with a notice when `NUGET_API_KEY` is not configured; the package is
-  still attached to the release either way.
+- The push to nuget.org uses **trusted publishing**: `NuGet/login` exchanges the run's GitHub OIDC
+  token for an API key that lasts an hour, so no key is stored. It needs a trusted publishing policy on
+  nuget.org for `mycelium-cmbse/mycelium-hypha` and `release.yml`, and the `NUGET_USER` secret, the
+  nuget.org profile name of the policy's owner (not an email address). It runs only after every check,
+  since nuget.org never deletes a version, and the tag and the release only after it.
 - A pre-release version (`1.2.3-beta.1`) is pushed to NuGet too, where it is marked as one, and the
   GitHub release is marked as a pre-release; see [A pre-release to verify first](#a-pre-release-to-verify-first).
 - The workflow runs the full test suite first.

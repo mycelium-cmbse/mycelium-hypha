@@ -241,7 +241,7 @@ jobs:
 
       - name: Test the workflow scripts and compute coverage
         # first_start.py has no unit tests: the First start workflow runs it.
-        run: pytest .github/scripts --cov=check_pinned_hashes --cov-report=xml:.github/scripts/coverage.xml
+        run: pytest .github/scripts --cov=check_pinned_hashes --cov=plugin_release_notes --cov-report=xml:.github/scripts/coverage.xml
 
       - name: Assert the tests wrote nothing
         # Generation is `hypha generate`'s job; the tests verify. One of them regenerates the whole

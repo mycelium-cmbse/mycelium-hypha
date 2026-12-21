@@ -18,15 +18,16 @@ on:
 
 permissions:
   contents: write
-  # Build provenance for each archive and the .nupkg (actions/attest): the OIDC token signs it through
-  # Sigstore, and the attestation and its artifact record are stored with the repository.
+  # Build provenance and the SBOM attestation of each archive and the .nupkg (actions/attest): the OIDC
+  # token signs them through Sigstore, and the attestations and their artifact records are stored with
+  # the repository. The same token buys the short-lived nuget.org key (NuGet/login).
   id-token: write
   attestations: write
   artifact-metadata: write
 
 jobs:
   release:
-    name: Pack, publish and draft the release
+    name: Pack, publish and release
     runs-on: ubuntu-latest
 
     steps:
@@ -97,19 +98,6 @@ jobs:
         run: |
           dotnet pack tools/hypha-cli/Hypha.Tools/Hypha.Tools.csproj \
             -c Release -p:Version="${VERSION}" -p:GenerateSBOM=true -o ReleaseBuilds
-
-      - name: Push to NuGet
-        env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-        run: |
-          set -euo pipefail
-          if [ -z "${NUGET_API_KEY}" ]; then
-            echo "::notice::NUGET_API_KEY is not configured; the tool package is attached to the "\
-                 "release but not published to NuGet."
-            exit 0
-          fi
-          dotnet nuget push ReleaseBuilds/*.nupkg \
-            -k "$NUGET_API_KEY" -s https://api.nuget.org/v3/index.json --skip-duplicate
 
       - name: Publish a self-contained executable per platform
         # GenerateSBOM=true runs Hypha.Tools.csproj's GenerateSbomForPublish target (Microsoft.Sbom.Targets
@@ -185,6 +173,25 @@ jobs:
             (cd "publish/$RID" && zip -r "../../ReleaseBuilds/hypha-${VERSION}-${RID}.zip" .)
           done
 
+      - name: Generate the SBOM
+        # One CycloneDX SBOM for the release: the NuGet packages Hypha.Tools depends on, transitive ones
+        # and those of the projects it references included, without the build-only ones (--exclude-dev,
+        # such as Microsoft.Sbom.Targets). hypha's own projects are not listed: they are hypha. Each
+        # archive and the .nupkg also keep the SPDX manifest under _manifest/ that GenerateSBOM wrote.
+        run: |
+          set -euo pipefail
+          dotnet tool install --global CycloneDX --version 6.3.2
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          dotnet-CycloneDX tools/hypha-cli/Hypha.Tools/Hypha.Tools.csproj \
+            --output ReleaseBuilds \
+            --filename "hypha-tools-${VERSION}.cdx.json" \
+            --output-format Json \
+            --set-name hypha-tools \
+            --set-version "$VERSION" \
+            --set-type Application \
+            --exclude-dev
+          jq -r '"\(.components | length) components"' "ReleaseBuilds/hypha-tools-${VERSION}.cdx.json"
+
       - name: Attest the build provenance of each archive and the tool package
         # Records, signed through Sigstore, which repository, workflow, commit and run built each file,
         # so `gh attestation verify <file> --repo mycelium-cmbse/mycelium-hypha` can tie a download to
@@ -194,6 +201,16 @@ jobs:
           subject-path: |
             ReleaseBuilds/*.zip
             ReleaseBuilds/*.nupkg
+
+      - name: Attest the SBOM of each archive and the tool package
+        # Binds each file to the SBOM, signed like the provenance: `gh attestation verify <file> --repo
+        # mycelium-cmbse/mycelium-hypha --predicate-type https://cyclonedx.org/bom`.
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: |
+            ReleaseBuilds/*.zip
+            ReleaseBuilds/*.nupkg
+          sbom-path: ReleaseBuilds/hypha-tools-${{ env.VERSION }}.cdx.json
 
       - name: Record the checksums
         run: |
@@ -210,7 +227,14 @@ jobs:
             echo "Or download the self-contained build for your platform below - it bundles the .NET"
             echo "runtime, so nothing needs installing."
             echo
-            echo "Each archive (and the \`.nupkg\`) carries an SPDX 2.2 SBOM under \`_manifest/\`."
+            echo "Each archive (and the \`.nupkg\`) carries an SPDX 2.2 SBOM under \`_manifest/\`, and"
+            echo "\`hypha-tools-${VERSION}.cdx.json\` is the CycloneDX SBOM of the release. Check a file's"
+            echo "build provenance and SBOM:"
+            echo
+            echo '```sh'
+            echo "gh attestation verify <file> --repo mycelium-cmbse/mycelium-hypha"
+            echo "gh attestation verify <file> --repo mycelium-cmbse/mycelium-hypha --predicate-type https://cyclonedx.org/bom"
+            echo '```'
             echo
             echo "| asset | SHA256 |"
             echo "| --- | --- |"
@@ -222,6 +246,25 @@ jobs:
 
           cat RELEASE_NOTES.md
 
+      # Trusted publishing: the GitHub OIDC token is exchanged for a nuget.org API key that lasts an hour,
+      # so no long-lived key is stored. It needs a trusted publishing policy on nuget.org for
+      # mycelium-cmbse/mycelium-hypha and release.yml, and the NUGET_USER secret: the nuget.org profile
+      # name of the policy's owner, not an email address. It is pushed only now, once every check has
+      # passed, since nuget.org can unlist a version but never delete it.
+      - name: Log in to NuGet
+        id: nuget-login
+        # Pinned to the commit, as the other third-party action: it runs with the OIDC token.
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841  # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push to NuGet
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push ReleaseBuilds/*.nupkg \
+            -k "$NUGET_API_KEY" -s https://api.nuget.org/v3/index.json --skip-duplicate
+
       - name: Tag the release
         # `tools-v*`, not `v*`: the bare `vX.Y.Z` tags are the plugin's, and marketplace.json pins
         # its source.ref to them. The tool and the plugin version independently.
@@ -231,20 +274,20 @@ jobs:
           git tag -a "tools-v${VERSION}" -m "hypha tools ${VERSION}"
           git push origin "refs/tags/tools-v${VERSION}"
 
-      - name: Draft the GitHub release
-        # Pinned to the commit rather than the tag: this is the one third-party action here, it runs
-        # with a token that can write releases, and a tag can be repointed by whoever owns it. The
-        # comment is the human-readable half: bump both together.
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
-        with:
-          draft: true
-          prerelease: ${{ env.PRERELEASE }}
-          name: "hypha tools ${{ env.VERSION }}"
-          tag_name: "tools-v${{ env.VERSION }}"
-          body_path: RELEASE_NOTES.md
-          files: |
-            ReleaseBuilds/*.zip
-            ReleaseBuilds/*.nupkg
-            THIRD-PARTY-NOTICES.txt
+      - name: Publish the GitHub release
+        # Published, not a draft: releases are immutable, so everything is attached in this one step.
+        # With assets, `gh release create` makes a draft, uploads each one and only then publishes it.
+        # Not marked latest: the plugin's releases are, and the README sends Claude Desktop users there.
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          flags=(--verify-tag --title "hypha tools ${VERSION}" --notes-file RELEASE_NOTES.md --latest=false)
+          if [ "$PRERELEASE" = "true" ]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "tools-v${VERSION}" "${flags[@]}" \
+            ReleaseBuilds/*.zip \
+            ReleaseBuilds/*.nupkg \
+            ReleaseBuilds/*.cdx.json \
+            THIRD-PARTY-NOTICES.txt
