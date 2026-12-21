@@ -99,18 +99,52 @@ namespace Hypha.Tools.Tests
             });
         }
 
-        [Test]
-        public void The_bundle_workflow_attaches_to_a_release_and_never_creates_one()
+        [TestCase(".github/workflows/desktop-bundle.yml")]
+        [TestCase(".github/workflows/release.yml")]
+        public void A_release_workflow_publishes_its_release_with_every_asset_and_an_attested_sbom(string path)
         {
-            var workflow = Read(".github/workflows/desktop-bundle.yml");
+            var workflow = Read(path);
 
-            // The release is written by hand: one made here would be a second release for the same tag.
+            // Releases are immutable: the release is published with its assets in one step, and every
+            // asset gets an attestation of its build provenance and of its SBOM.
             Assert.Multiple(() =>
             {
-                Assert.That(workflow, Does.Contain("gh release upload"));
-                Assert.That(workflow, Does.Not.Contain("gh release create"));
-                Assert.That(workflow, Does.Not.Contain("types: [published]"), "releases are immutable, so the bundle goes onto the draft");
-                Assert.That(workflow, Does.Contain("--json isDraft"), "and a published release is refused");
+                Assert.That(workflow, Does.Contain("gh release create"));
+                Assert.That(workflow, Does.Contain("--verify-tag"), "the tag is made before the release");
+                Assert.That(workflow, Does.Not.Contain("draft: true"));
+                Assert.That(workflow, Does.Not.Contain("--draft"));
+                Assert.That(workflow, Does.Not.Contain("gh release upload"), "nothing can be attached to a published release");
+                Assert.That(workflow, Does.Contain("dotnet-CycloneDX"));
+                Assert.That(workflow, Does.Contain("sbom-path:"), "the SBOM is attested");
+                Assert.That(workflow, Does.Contain(".cdx.json"), "and attached");
+            });
+        }
+
+        [Test]
+        public void Only_the_plugin_release_is_marked_latest()
+        {
+            // The README sends Claude Desktop users to the plugin's release for the bundle.
+            Assert.Multiple(() =>
+            {
+                Assert.That(Read(".github/workflows/release.yml"), Does.Contain("--latest=false"));
+                Assert.That(Read(".github/workflows/desktop-bundle.yml"), Does.Contain("flags+=(--latest)"));
+            });
+        }
+
+        [Test]
+        public void The_tools_release_pushes_to_nuget_through_trusted_publishing()
+        {
+            var workflow = Read(".github/workflows/release.yml");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(workflow, Does.Contain("uses: NuGet/login@"));
+                Assert.That(workflow, Does.Contain("steps.nuget-login.outputs.NUGET_API_KEY"));
+                Assert.That(workflow, Does.Not.Contain("secrets.NUGET_API_KEY"), "no long-lived key");
+                Assert.That(
+                    workflow.IndexOf("dotnet nuget push", StringComparison.Ordinal),
+                    Is.GreaterThan(workflow.IndexOf("Smoke-test the self-contained build", StringComparison.Ordinal)),
+                    "nuget.org keeps a version for good, so it is pushed only after the checks");
             });
         }
 

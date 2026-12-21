@@ -1,7 +1,7 @@
 name: Claude Desktop bundle
 
-# Builds hypha-<version>.mcpb, the MCP Bundle that Claude Desktop installs, and attaches it to the
-# plugin release of the same version.
+# Builds hypha-<version>.mcpb, the MCP Bundle that Claude Desktop installs, and publishes the plugin
+# release of the same version with it.
 #
 # The bundle is the plugin's launcher, packaged for a client that has no plugins: its server/ folder
 # is the repository's bin/ folder as it is (the NativeAOT launchers the Launcher binaries workflow
@@ -11,13 +11,11 @@ name: Claude Desktop bundle
 # One bundle serves every platform. A bundle's manifest can tell Windows from macOS, but not one
 # processor from another, so the dispatch script chooses the launcher, exactly as it does in a plugin.
 #
-# It runs twice over:
-#   - when a plugin tag (vX.Y.Z) is pushed, it packs the bundle and keeps it as a workflow artifact,
-#     which proves the tagged tree yields one. It attaches nothing: the plugin's release is written by
-#     hand after the tag (RELEASING.md), and a release made here would sit beside that one;
-#   - by hand, on the tag, once the release is written as a draft: it packs the bundle and attaches it
-#     to the draft. The release is published afterwards; releases are immutable, so nothing can be
-#     attached to one that is published.
+# When a plugin tag (vX.Y.Z) is pushed, it packs the bundle, attests its build provenance and its
+# SBOM (the launchers', which the bundle carries), and publishes the release with both attached and the
+# notes written from CHANGELOG.md. Releases are immutable, so the release is published with
+# everything at once, and never changed afterwards. Started by hand, on the tag, it does the same for
+# a tag whose run failed before the release was published; it refuses a tag that already has one.
 # The tools' tags (tools-vX.Y.Z) and releases do not start it: the bundle carries the package version,
 # not the hypha version, and downloads the hypha its bin/hypha-launch.json names on first start.
 
@@ -59,6 +57,18 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ steps.tag.outputs.tag }}
+
+      - name: Refuse a tag that already has a release
+        # A published release is immutable; a second run must not try to make it again.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error::The release $TAG exists already, and releases are immutable: nothing to do."
+            exit 1
+          fi
 
       - name: Check the pinned hashes are those of the published tools release
         env:
@@ -112,11 +122,43 @@ jobs:
           path: hypha-${{ steps.tag.outputs.version }}.mcpb
           if-no-files-found: error
 
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Generate the SBOM of the launchers
+        # The bundle runs nothing but the launchers in bin/, which the Launcher binaries workflow built
+        # from Hypha.Launcher. It references no NuGet package, so the CycloneDX SBOM names the launcher
+        # and lists no component: NativeAOT compiles the .NET runtime into it, which no package lists.
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          dotnet tool install --global CycloneDX --version 6.3.2
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          dotnet-CycloneDX tools/hypha-launcher/Hypha.Launcher/Hypha.Launcher.csproj \
+            --output . \
+            --filename "hypha-launch-${VERSION}.cdx.json" \
+            --output-format Json \
+            --set-name hypha-launch \
+            --set-version "$VERSION" \
+            --set-type Application \
+            --exclude-dev
+          jq -r '"\(.components // [] | length) components"' "hypha-launch-${VERSION}.cdx.json"
+
+      - name: Write the release notes
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/plugin_release_notes.py "$VERSION" > RELEASE_NOTES.md
+          cat RELEASE_NOTES.md
+
       - name: Refuse to attest a bundle built from another commit than the run's
         # Provenance names the run's commit. Started by hand on a branch, that is the branch's head,
         # not the tag the bundle is built from, so the attestation would name the wrong commit. Start
         # it on the tag instead: gh workflow run desktop-bundle.yml --ref vX.Y.Z -f tag=vX.Y.Z.
-        if: github.event_name == 'workflow_dispatch'
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
@@ -127,28 +169,33 @@ jobs:
           fi
 
       - name: Attest the build provenance of the bundle
-        # Only for the bundle that is attached: the run on a tag push only proves the tree yields one.
-        if: github.event_name != 'push'
         uses: actions/attest@v4.2.2
         with:
           subject-path: hypha-${{ steps.tag.outputs.version }}.mcpb
 
-      - name: Attach the bundle to the release
-        if: github.event_name != 'push'
+      - name: Attest the SBOM of the bundle
+        # `gh attestation verify hypha-X.Y.Z.mcpb --repo mycelium-cmbse/mycelium-hypha
+        # --predicate-type https://cyclonedx.org/bom`.
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: hypha-${{ steps.tag.outputs.version }}.mcpb
+          sbom-path: hypha-launch-${{ steps.tag.outputs.version }}.cdx.json
+
+      - name: Publish the release
+        # Published, not a draft: with assets, `gh release create` makes a draft, uploads each one and
+        # only then publishes it. Marked latest: the README sends Claude Desktop users to it.
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
           VERSION: ${{ steps.tag.outputs.version }}
         run: |
           set -euo pipefail
-          # Never creates a release: a second one for the same tag would hold the bundle where nobody
-          # looks for it.
-          if ! draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null)"; then
-            echo "::error::There is no release $TAG to attach the bundle to. Write it as a draft (RELEASING.md), then start this workflow again."
-            exit 1
+          flags=(--verify-tag --title "hypha ${VERSION}" --notes-file RELEASE_NOTES.md)
+          if [[ "$VERSION" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          else
+            flags+=(--latest)
           fi
-          if [ "$draft" != "true" ]; then
-            echo "::error::The release $TAG is published, and releases are immutable: the bundle has to be attached to the draft (RELEASING.md)."
-            exit 1
-          fi
-          gh release upload "$TAG" "hypha-${VERSION}.mcpb" --clobber
+          gh release create "$TAG" "${flags[@]}" \
+            "hypha-${VERSION}.mcpb" \
+            "hypha-launch-${VERSION}.cdx.json"

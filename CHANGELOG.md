@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Attested CycloneDX SBOMs beside the releases** (`fixes #347`): the tools release attaches
+  `hypha-tools-<version>.cdx.json`, the SBOM of `Hypha.Tools`' NuGet dependencies, and the plugin
+  release `hypha-launch-<version>.cdx.json`, the launchers'. Each is attested for the files it
+  describes (every archive and the `.nupkg`, and the Claude Desktop bundle), so
+  `gh attestation verify <file> --repo mycelium-cmbse/mycelium-hypha --predicate-type https://cyclonedx.org/bom`
+  checks it. The SPDX manifests inside the packages stay.
 - **The security and deployment profile of VS Code extension 1.2.0** (`refs #302`):
   `docs/security-profile/vscode-1.2.0.md` describes extension 1.2.0 with tools 2.1.0 and plugin
   3.1.0, with the hashes of its packages, the same on the Visual Studio Marketplace and Open VSX,
@@ -36,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verify the attestation of an archive it downloads.
 
 ### Changed
+- **The release workflows publish the releases** (`refs #347`): the Release workflow publishes the
+  tools release, and pushing a plugin tag publishes the plugin release with its Claude Desktop bundle
+  and notes written from its `CHANGELOG.md` section, each with every asset attached at once, since
+  releases are immutable. There are no drafts to publish by hand any more. The tools release is not
+  marked latest, so the plugin's stays the one the README points to.
+- **The tools package reaches nuget.org through trusted publishing** (`refs #347`): a key that lasts
+  an hour, from the run's GitHub OIDC token, replaces the stored `NUGET_API_KEY`, and the package is
+  pushed only after the smoke test of the self-contained build, not before it.
 - **The launcher checks the `hypha` archive against a SHA-256 pinned in the plugin** (`fixes #298`):
   it used to check it against the table in the release's own notes, which whoever replaces the archive
   can edit to match. `manifest.source.json` holds the hash of each `hypha-<version>-<rid>.zip`
