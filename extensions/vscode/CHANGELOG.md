@@ -9,6 +9,34 @@ odd minor number are Marketplace pre-releases; an even minor number marks a rele
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-26
+
+It bundles `hypha` tools 3.0.0, for Windows x64 and for Linux x64 and arm64. Installed releases work as
+they are and do not have to be generated again.
+
+### Added
+
+- **The example models can be searched by what they say**: the new tool `hypha_search_examples` finds the
+  models a release ships by the words, operators and comments in them, so that Copilot can write a model
+  after one that shows the same thing.
+
+### Changed
+
+- **The specification text is searched by key words, best clauses first**: `hypha_search_spec` looked for
+  one exact phrase. It now ranks the clauses by the words given, and double quotes make an exact phrase.
+  Its answer has a new form, with the number of clauses found and the words no clause holds.
+
+## [1.4.0] - 2026-12-21
+
+It bundles `hypha` tools 2.2.0, for Windows x64 and for Linux x64 and arm64. SysML v2 Part 2, the SysML v1
+to v2 Transformation, can be quoted and searched, and the model-library index holds declarations it
+missed, once a release is generated again.
+
+### Added
+
+- **Build provenance** (`refs #288`): each VSIX has an attestation that names the repository, workflow and
+  commit that built it, which `gh attestation verify` checks. The README says how.
+
 ### Changed
 
 - The extension is no longer marked as a preview, so its listing on the Visual Studio
