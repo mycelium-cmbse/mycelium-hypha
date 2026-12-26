@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-26
+
+This release starts `hypha` tools 3.0.0 (`tools-v3.0.0`). Assistants can now search the example models a
+release ships, and a search of the specification text finds the best clauses for the words given. It is a
+major version because the answer of `hypha_search_spec` has a new form, and because words without double
+quotes are no longer one exact phrase; a script that relied on either has to change. Installed releases
+work as they are and do not have to be generated again.
+
 ### Added
 - **The example models can be searched by what they say** (`refs #360`): the new tool
   `hypha_search_examples` and `hypha query search-examples` find the example models a release ships by the
