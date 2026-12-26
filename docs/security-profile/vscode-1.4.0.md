@@ -34,7 +34,7 @@ To report a vulnerability, see the [security policy](../../.github/SECURITY.md).
 | Bundled CLI | `hypha` tools 2.2.0, built from tag `tools-v2.2.0`, commit `bba5e79172c9228ffcbdc422fecbd4ddaa52f9e2`; `tools/` is the same at the extension's commit, apart from a test |
 | Platforms | `win32-x64`, `linux-x64`, `linux-arm64` |
 
-The extension has no release tag of its own; its version and the commit it was published from are the ones above. **Verified (package)**: every package's `out/cli/target.json` names tools 2.2.0.
+The commit it was published from has the tag `code-v1.4.0`, added after the release. **Verified (package)**: every package's `out/cli/target.json` names tools 2.2.0.
 
 ### Package hashes
 

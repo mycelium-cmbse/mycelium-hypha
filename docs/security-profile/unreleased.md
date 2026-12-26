@@ -34,7 +34,7 @@ To report a vulnerability, see the [security policy](../../.github/SECURITY.md).
 | Bundled CLI | the `hypha` tools built from the same commit; the version and tag are named at release |
 | Platforms | `win32-x64`, `linux-x64`, `linux-arm64` |
 
-The extension has no release tag of its own; at release this table names the version and the commit it was published from, and which tools version every package's `out/cli/target.json` names.
+The publish workflow tags the commit a version was published from `code-v<version>`; at release this table names the version, that commit and its tag, and which tools version every package's `out/cli/target.json` names.
 
 ### Package hashes
 

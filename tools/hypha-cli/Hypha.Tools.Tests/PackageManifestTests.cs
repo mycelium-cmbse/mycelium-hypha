@@ -121,6 +121,31 @@ namespace Hypha.Tools.Tests
         }
 
         [Test]
+        public void The_publish_workflow_tags_the_extension_version_once_it_is_published()
+        {
+            var workflow = Read(".github/workflows/publish-vscode.yml");
+            var jobs = workflow.Split("\n  tag:\n");
+
+            Assert.That(jobs, Has.Length.EqualTo(2), "the tag is made in a job of its own");
+
+            int At(string text) => jobs[0].IndexOf(text, StringComparison.Ordinal);
+
+            Assert.Multiple(() =>
+            {
+                // A version tagged on another commit is refused before anything is published.
+                Assert.That(At("tag=\"code-v$(jq -er .version extensions/vscode/package.json)\""), Is.Positive.And.LessThan(At("vsce publish")));
+                Assert.That(At("vsce publish"), Is.LessThan(At("ovsx publish")));
+
+                // The tag follows both publish steps, and only its own job may write to the repository.
+                Assert.That(jobs[1], Does.Contain("needs: publish"));
+                Assert.That(jobs[1], Does.Contain("needs.publish.outputs.marketplace == 'success' || needs.publish.outputs.open-vsx == 'success'"));
+                Assert.That(jobs[1], Does.Contain("git push origin \"refs/tags/${TAG}\""));
+                Assert.That(jobs[1], Does.Contain("contents: write"));
+                Assert.That(jobs[0], Does.Not.Contain("contents: write"));
+            });
+        }
+
+        [Test]
         public void The_citation_names_the_plugin_version()
         {
             // CITATION.cff cites the repository as released: the plugin's version, at the top and in the
