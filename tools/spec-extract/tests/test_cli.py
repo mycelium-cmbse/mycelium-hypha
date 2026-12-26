@@ -63,6 +63,24 @@ def test_out_dir_defaults_to_repo_root_when_out_root_is_omitted(
     ]
 
 
+def test_the_json_index_is_written_after_the_pages_it_lists(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A running "hypha serve" reads the pages again once index.json changes, and not after that.
+    _seed_pdfs(tmp_path, "2026-05")
+    _stub_pipeline(monkeypatch)
+    written: list[tuple[str, str]] = []
+    for writer in ("write_clauses", "write_index", "write_index_json"):
+        monkeypatch.setattr(
+            cli, writer, lambda clauses, out_dir, writer=writer: written.append((out_dir.name, writer))
+        )
+
+    assert main(["--repo-root", str(tmp_path), "--tag", "2026-05"]) == 0
+
+    for document in ("kerml", "sysml2"):
+        writers = [writer for name, writer in written if name == document]
+        assert sorted(writers) == ["write_clauses", "write_index", "write_index_json"]
+        assert writers[-1] == "write_index_json"
+
+
 def test_the_transformation_is_extracted_when_its_pdf_is_there(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

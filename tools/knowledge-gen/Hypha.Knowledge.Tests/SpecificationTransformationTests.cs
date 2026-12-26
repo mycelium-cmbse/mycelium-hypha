@@ -193,7 +193,7 @@ namespace Hypha.Knowledge.Tests
         }
 
         private string[] Found(string? document) =>
-            [.. this.fixture.Query.SearchSpecification("needle", document).Value!.Select(match => $"{match.Address.Kind} {match.Address.Name}")];
+            [.. this.fixture.Query.SearchSpecification("needle", document).Value!.Hits.Select(match => $"{match.Address.Kind} {match.Address.Name}")];
 
         private void Page(string document, string file, string text) =>
             File.WriteAllText(

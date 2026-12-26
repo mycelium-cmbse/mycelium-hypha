@@ -3,13 +3,18 @@
 
 namespace Hypha.Knowledge.Query
 {
-    /// <summary>One clause whose text contains what a specification search looked for.</summary>
+    using System.Collections.Generic;
+
+    /// <summary>One clause a specification search found.</summary>
     /// <param name="Address">The clause, to read in full or cite.</param>
     /// <param name="Title">The clause title.</param>
-    /// <param name="Occurrences">How many times the clause's text contains it.</param>
+    /// <param name="Matched">
+    /// The words and phrases looked for that the clause holds, as they were asked for; a clause that holds
+    /// only some of them may be about something else.
+    /// </param>
     /// <param name="Excerpt">
-    /// The text around the first occurrence, with its white space collapsed, to judge whether the clause
+    /// The text that shows best what was found, with its white space collapsed, to judge whether the clause
     /// is the one wanted; read the clause itself before quoting it.
     /// </param>
-    public sealed record SpecificationMatch(HyphaAddress Address, string Title, int Occurrences, string Excerpt);
+    public sealed record SpecificationMatch(HyphaAddress Address, string Title, IReadOnlyList<string> Matched, string Excerpt);
 }

@@ -92,8 +92,8 @@ namespace Hypha.Mcp.Prompts
             [Description("What to find, such as redefinition or conformance.")] string topic) =>
             $"""
             What do the KerML and SysML v2 specifications say about {Required(topic, nameof(topic))}? {Start}
-            Find the clauses with hypha_search_spec (and hypha_search for a clause title), then read the most relevant
-            ones with hypha_spec 'clause'. Quote their text verbatim, each quotation with its specification and
+            Find the clauses with hypha_search_spec, by key words (and hypha_search for a clause title), then read the most
+            relevant ones with hypha_spec 'clause'. Quote their text verbatim, each quotation with its specification and
             clause number; never quote an excerpt from the search, and never paraphrase as a quotation. If the
             specification text is unavailable, say so and say how to generate it, as the result does, rather than
             answering from memory. {Grounding}

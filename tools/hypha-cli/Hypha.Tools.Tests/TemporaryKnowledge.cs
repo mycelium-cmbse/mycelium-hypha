@@ -32,12 +32,19 @@ namespace Hypha.Tools.Tests
             get
             {
                 var documents = new DocumentCache();
+                var specifications = new SpecificationReader(documents);
+                var tokenizer = new SpecificationTokenizer();
 
                 return new KnowledgeQuery(
                     this.Layout,
                     new ApiLayout(this.Layout),
                     documents,
-                    new SpecificationReader(documents),
+                    specifications,
+                    new SpecificationSearch(
+                        new SpecificationQueryParser(tokenizer),
+                        new SpecificationIndexCache(new SpecificationIndexBuilder(specifications, tokenizer)),
+                        new SpecificationRanker(),
+                        new SpecificationExcerpter(tokenizer)),
                     new MetamodelDiffer(),
                     new CrossReferenceDiffer());
             }

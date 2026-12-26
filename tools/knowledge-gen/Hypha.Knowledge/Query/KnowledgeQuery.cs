@@ -7,8 +7,6 @@ namespace Hypha.Knowledge.Query
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
-    using System.Runtime.ExceptionServices;
-    using System.Threading.Tasks;
 
     using Hypha.Knowledge.Api;
     using Hypha.Knowledge.CrossReferences;
@@ -35,15 +33,6 @@ namespace Hypha.Knowledge.Query
         /// <summary>The most hits a search returns.</summary>
         public const int MaxSearchHits = 200;
 
-        /// <summary>How many characters of a specification search excerpt stand on either side of the match.</summary>
-        private const int ExcerptReach = 120;
-
-        /// <summary>
-        /// How many clauses a search reads at once: enough to overlap the first-open scans of a fresh
-        /// install, few enough not to swamp a small machine.
-        /// </summary>
-        private const int SearchReaders = 8;
-
         /// <summary>Where each release's generated knowledge lives, and which releases are installed.</summary>
         private readonly IKnowledgeLayout layout;
 
@@ -56,6 +45,9 @@ namespace Hypha.Knowledge.Query
         /// <summary>Reads the specification text.</summary>
         private readonly ISpecificationReader specifications;
 
+        /// <summary>Searches the specification text.</summary>
+        private readonly ISpecificationSearch search;
+
         /// <summary>Compares two releases' metamodels, for the release diff.</summary>
         private readonly IMetamodelDiffer differ;
 
@@ -67,11 +59,12 @@ namespace Hypha.Knowledge.Query
         /// <param name="apiLayout">Which API versions are installed.</param>
         /// <param name="documents">The documents read so far, shared with the other queries.</param>
         /// <param name="specifications">Reads the specification text.</param>
+        /// <param name="search">Searches the specification text.</param>
         /// <param name="differ">Compares two releases' metamodels, for the release diff.</param>
         /// <param name="crossReferenceDiffer">Compares two releases' cross-references, for the release diff.</param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="layout"/>, <paramref name="apiLayout"/>, <paramref name="documents"/>,
-        /// <paramref name="specifications"/>, <paramref name="differ"/> or
+        /// <paramref name="specifications"/>, <paramref name="search"/>, <paramref name="differ"/> or
         /// <paramref name="crossReferenceDiffer"/> is <c>null</c>.
         /// </exception>
         public KnowledgeQuery(
@@ -79,6 +72,7 @@ namespace Hypha.Knowledge.Query
             IApiLayout apiLayout,
             IDocumentCache documents,
             ISpecificationReader specifications,
+            ISpecificationSearch search,
             IMetamodelDiffer differ,
             ICrossReferenceDiffer crossReferenceDiffer)
         {
@@ -86,6 +80,7 @@ namespace Hypha.Knowledge.Query
             ArgumentNullException.ThrowIfNull(apiLayout);
             ArgumentNullException.ThrowIfNull(documents);
             ArgumentNullException.ThrowIfNull(specifications);
+            ArgumentNullException.ThrowIfNull(search);
             ArgumentNullException.ThrowIfNull(differ);
             ArgumentNullException.ThrowIfNull(crossReferenceDiffer);
 
@@ -93,6 +88,7 @@ namespace Hypha.Knowledge.Query
             this.apiLayout = apiLayout;
             this.documents = documents;
             this.specifications = specifications;
+            this.search = search;
             this.differ = differ;
             this.crossReferenceDiffer = crossReferenceDiffer;
         }
@@ -1285,10 +1281,13 @@ namespace Hypha.Knowledge.Query
         }
 
         /// <summary>
-        /// Searches the text of the release's specification clauses for a word or phrase, ignoring case
-        /// and line breaks.
+        /// Searches the text of the release's specification clauses for words and exact phrases, ignoring
+        /// case and line breaks.
         /// </summary>
-        /// <param name="text">The word or phrase to look for.</param>
+        /// <param name="text">
+        /// The words to look for, of which a clause need not hold all, and exact phrases in double quotes, of
+        /// which it does. A text of words too common to search on, such as <c>is a</c>, is one exact phrase.
+        /// </param>
         /// <param name="document">
         /// Only this specification, one of <see cref="ReleaseStatus.AllSpecificationDocuments"/>, or <c>null</c>
         /// for the language's, <see cref="ReleaseStatus.SpecificationDocuments"/>.
@@ -1296,9 +1295,11 @@ namespace Hypha.Knowledge.Query
         /// <param name="limit">The most clauses returned, from 1 to <see cref="MaxSearchHits"/>.</param>
         /// <param name="tag">The release, or <c>null</c> for the default.</param>
         /// <returns>
-        /// The clauses whose text contains it, the most occurrences first, then by specification and clause
-        /// number, each with an excerpt; empty when none does. Grounded as <see cref="Provenance.Derived"/>,
-        /// since the ranking is this library's: read a clause before quoting it.
+        /// The best clauses first, each with the words it holds and an excerpt, how many clauses were found,
+        /// the words no clause holds and those too common to search on; no hits when nothing is found. A clause ranks higher the more of the
+        /// words it holds, the rarer they are, and when its title has them; a tie is in the order of the
+        /// specification, then the clause number. Grounded as <see cref="Provenance.Derived"/>, since the
+        /// ranking is this library's: read a clause before quoting it.
         /// <see cref="QueryResult{T}.Unavailable"/> when none of the specifications searched has been generated.
         /// </returns>
         /// <exception cref="ArgumentException">
@@ -1308,7 +1309,7 @@ namespace Hypha.Knowledge.Query
         /// <exception cref="KnowledgeLookupException">
         /// The release is not installed, has no default, or a specification index or page is invalid.
         /// </exception>
-        public QueryResult<IReadOnlyList<SpecificationMatch>> SearchSpecification(
+        public QueryResult<SpecificationSearchAnswer> SearchSpecification(
             string text, string? document = null, int limit = 20, string? tag = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -1324,124 +1325,23 @@ namespace Hypha.Knowledge.Query
             }
 
             var release = this.Release(tag);
-            var wanted = CollapseWhiteSpace(text);
-            var wantedDocuments = SearchedDocuments(document).ToList();
-            var matches = new List<SpecificationMatch>();
-            var searched = 0;
+            var sources = new List<SpecificationSource>();
 
-            foreach (var name in wantedDocuments)
+            foreach (var name in SearchedDocuments(document))
             {
                 var catalog = this.layout.SpecificationCatalog(release, name);
-                var specification = this.specifications.ReadIndex(catalog, SpecificationCommand(release));
 
-                if (specification is null)
+                if (this.specifications.ReadIndex(catalog, SpecificationCommand(release)) is { } index)
                 {
-                    continue;
+                    sources.Add(new SpecificationSource(catalog, index, name, release, SpecificationCommand(release)));
                 }
-
-                searched++;
-
-                // Read in parallel: the first time a page is opened, the virus scanner of the machine may
-                // check it, and the scans of some 1,500 freshly installed pages take tens of seconds one
-                // after the other but under a second side by side. Each clause has its own slot, and the
-                // first failure in clause order is the one thrown, so the answer does not depend on timing.
-                var clauses = specification.Entries.Keys.ToList();
-                var found = new SpecificationMatch?[clauses.Count];
-                var failed = new ExceptionDispatchInfo?[clauses.Count];
-
-                Parallel.For(0, clauses.Count, new ParallelOptions { MaxDegreeOfParallelism = SearchReaders }, at =>
-                {
-                    try
-                    {
-                        found[at] = this.Match(catalog, specification, name, clauses[at], release, wanted);
-                    }
-                    catch (Exception exception)
-                    {
-                        failed[at] = ExceptionDispatchInfo.Capture(exception);
-                    }
-                });
-
-                Array.Find(failed, failure => failure is not null)?.Throw();
-                matches.AddRange(found.OfType<SpecificationMatch>());
             }
 
             var grounding = new Grounding(Provenance.Derived, release, this.Relative(this.layout.Knowledge(release).FullName));
 
-            if (searched == 0)
-            {
-                return new(null, grounding, SpecificationUnavailable(release, document));
-            }
-
-            IReadOnlyList<SpecificationMatch> ranked = matches
-                .OrderByDescending(match => match.Occurrences)
-                .ThenBy(match => wantedDocuments.IndexOf(match.Address.Kind))
-                .ThenBy(match => match.Address.Name, ClauseNumberComparer.Instance)
-                .Take(limit)
-                .ToList();
-
-            return new(ranked, grounding);
-        }
-
-        /// <summary>Reads one clause and matches the phrase in its text.</summary>
-        /// <param name="catalog">The specification's <c>index.json</c>, shared by every reader of the search.</param>
-        /// <param name="specification">The index, read once before the search, so no reader refreshes <paramref name="catalog"/>.</param>
-        /// <param name="document">The specification, such as <c>kerml</c>.</param>
-        /// <param name="clause">The clause number.</param>
-        /// <param name="release">The release.</param>
-        /// <param name="wanted">The collapsed phrase.</param>
-        /// <returns>The match, or <c>null</c> when the clause does not contain the phrase.</returns>
-        /// <exception cref="KnowledgeLookupException">The page is missing or outside its folder.</exception>
-        private SpecificationMatch? Match(
-            FileInfo catalog, SpecificationIndex specification, string document, string clause, string release, string wanted)
-        {
-            var read = this.specifications.Read(
-                catalog,
-                specification,
-                document,
-                clause,
-                release,
-                $"release {release}",
-                SpecificationCommand(release),
-                file => this.Ground(Provenance.Normative, release, file));
-
-            return read.Value is { } text && Occurrences(CollapseWhiteSpace(text.Text), wanted) is { Count: > 0 } occurrences
-                ? new SpecificationMatch(new HyphaAddress(release, document, clause), text.Title, occurrences.Count, occurrences.Excerpt)
-                : null;
-        }
-
-        /// <summary>The text with every run of white space, line breaks included, made one space.</summary>
-        /// <param name="text">The text.</param>
-        /// <returns>The collapsed, trimmed text.</returns>
-        private static string CollapseWhiteSpace(string text) =>
-            string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-        /// <summary>How often a text contains a phrase, ignoring case, and the text around the first time.</summary>
-        /// <param name="text">The collapsed text searched.</param>
-        /// <param name="phrase">The collapsed phrase.</param>
-        /// <returns>The count, and an excerpt of about <see cref="ExcerptReach"/> characters either side.</returns>
-        private static (int Count, string Excerpt) Occurrences(string text, string phrase)
-        {
-            var first = text.IndexOf(phrase, StringComparison.OrdinalIgnoreCase);
-
-            if (first < 0)
-            {
-                return (0, string.Empty);
-            }
-
-            var count = 0;
-            for (var at = first; at >= 0; at = text.IndexOf(phrase, at + phrase.Length, StringComparison.OrdinalIgnoreCase))
-            {
-                count++;
-            }
-
-            // Widen to whole words, so the excerpt neither starts nor ends in the middle of one.
-            var start = Math.Max(0, first - ExcerptReach);
-            var end = Math.Min(text.Length, first + phrase.Length + ExcerptReach);
-            start = start == 0 ? 0 : text.LastIndexOf(' ', start) + 1;
-            var space = text.IndexOf(' ', end);
-            end = space < 0 ? text.Length : space;
-
-            return (count, (start > 0 ? "..." : string.Empty) + text[start..end] + (end < text.Length ? "..." : string.Empty));
+            return sources.Count == 0
+                ? new(null, grounding, SpecificationUnavailable(release, document))
+                : new(this.search.Search(text, sources, limit), grounding);
         }
 
         /// <summary>Resolves an address to the generated page it names, through the release's indexes.</summary>

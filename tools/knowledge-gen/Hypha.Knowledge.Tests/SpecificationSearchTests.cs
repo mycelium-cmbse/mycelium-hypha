@@ -30,15 +30,15 @@ namespace Hypha.Knowledge.Tests
         {
             this.Page("kerml", "07.04.02-feature.md", "A Feature\nis typed BY\n  a Type.");
 
-            var result = this.fixture.Query.SearchSpecification("is typed by");
+            var result = this.fixture.Query.SearchSpecification("\"is typed by\"");
 
             Assert.Multiple(() =>
             {
                 Assert.That(result.Available, Is.True);
-                Assert.That(result.Value!.Select(match => match.Address), Is.EqualTo(new[] { new HyphaAddress(QueryFixture.Tag, "kerml", "7.4.2") }));
-                Assert.That(result.Value![0].Title, Is.EqualTo("Feature"));
-                Assert.That(result.Value![0].Occurrences, Is.EqualTo(1));
-                Assert.That(result.Value![0].Excerpt, Is.EqualTo("A Feature is typed BY a Type."));
+                Assert.That(result.Value!.Hits.Select(match => match.Address), Is.EqualTo(new[] { new HyphaAddress(QueryFixture.Tag, "kerml", "7.4.2") }));
+                Assert.That(result.Value!.Hits[0].Title, Is.EqualTo("Feature"));
+                Assert.That(result.Value!.Hits[0].Matched, Is.EqualTo(new[] { "is typed by" }));
+                Assert.That(result.Value!.Hits[0].Excerpt, Is.EqualTo("A Feature is typed BY a Type."));
                 Assert.That(result.Grounding.Tier, Is.EqualTo(Provenance.Derived));
                 Assert.That(result.Grounding.Release, Is.EqualTo(QueryFixture.Tag));
             });
@@ -49,14 +49,14 @@ namespace Hypha.Knowledge.Tests
         {
             this.Page("kerml", "02-conformance.md", "A redefinition here.");
             this.Page("kerml", "07.04.02-feature.md", "Redefinition, and redefinition again.");
-            this.Page("kerml", "08.03.03.01.08-feature.md", "A redefinition there.");
+            this.Page("kerml", "08.03.03.01.08-feature.md", "A redefinition here.");
             this.Page("sysml2", "08.03.06.03-partusage.md", "Redefinition of a part.");
 
             var result = this.fixture.Query.SearchSpecification("redefinition");
 
             Assert.That(
-                result.Value!.Select(match => $"{match.Address.Kind} {match.Address.Name} {match.Occurrences}"),
-                Is.EqualTo(new[] { "kerml 7.4.2 2", "kerml 2 1", "kerml 8.3.3.1.8 1", "sysml2 8.3.6.3 1" }));
+                result.Value!.Hits.Select(match => $"{match.Address.Kind} {match.Address.Name}"),
+                Is.EqualTo(new[] { "kerml 7.4.2", "kerml 2", "kerml 8.3.3.1.8", "sysml2 8.3.6.3" }));
         }
 
         [Test]
@@ -69,24 +69,24 @@ namespace Hypha.Knowledge.Tests
             var result = this.fixture.Query.SearchSpecification("needle");
 
             Assert.That(
-                result.Value!.Select(match => $"{match.Address.Kind} {match.Address.Name}"),
+                result.Value!.Hits.Select(match => $"{match.Address.Kind} {match.Address.Name}"),
                 Is.EqualTo(new[] { "kerml 8.3.3.1.8", "sysml2 1" }));
         }
 
         [Test]
         public void One_specification_and_a_limit_narrow_the_search()
         {
-            this.Page("kerml", "02-conformance.md", "conformance");
-            this.Page("kerml", "07.04.02-feature.md", "conformance conformance");
-            this.Page("sysml2", "01-scope.md", "conformance");
+            this.Page("kerml", "02-conformance.md", "needle");
+            this.Page("kerml", "07.04.02-feature.md", "needle needle");
+            this.Page("sysml2", "01-scope.md", "needle");
 
             Assert.Multiple(() =>
             {
                 Assert.That(
-                    this.fixture.Query.SearchSpecification("conformance", document: "sysml2").Value!.Select(match => match.Address.Name),
+                    this.fixture.Query.SearchSpecification("needle", document: "sysml2").Value!.Hits.Select(match => match.Address.Name),
                     Is.EqualTo(new[] { "1" }));
                 Assert.That(
-                    this.fixture.Query.SearchSpecification("conformance", limit: 1).Value!.Select(match => match.Address.Name),
+                    this.fixture.Query.SearchSpecification("needle", limit: 1).Value!.Hits.Select(match => match.Address.Name),
                     Is.EqualTo(new[] { "7.4.2" }));
             });
         }
@@ -98,11 +98,10 @@ namespace Hypha.Knowledge.Tests
             var after = string.Join(' ', Enumerable.Repeat("after", 60));
             this.Page("kerml", "07.04.02-feature.md", $"{before} the needle {after} needle");
 
-            var match = this.fixture.Query.SearchSpecification("needle", document: "kerml").Value!.Single();
+            var match = this.fixture.Query.SearchSpecification("needle", document: "kerml").Value!.Hits.Single();
 
             Assert.Multiple(() =>
             {
-                Assert.That(match.Occurrences, Is.EqualTo(2));
                 Assert.That(match.Excerpt, Does.StartWith("...before ").And.EndWith(" after..."));
                 Assert.That(match.Excerpt, Does.Contain("the needle after"));
                 Assert.That(match.Excerpt.Length, Is.LessThan(300));
@@ -112,11 +111,13 @@ namespace Hypha.Knowledge.Tests
         [Test]
         public void Text_no_clause_contains_finds_nothing()
         {
-            var result = this.fixture.Query.SearchSpecification("no clause says this");
+            var result = this.fixture.Query.SearchSpecification("wibble wobbles");
 
             Assert.Multiple(() =>
             {
-                Assert.That(result.Value, Is.Empty);
+                Assert.That(result.Value!.Hits, Is.Empty);
+                Assert.That(result.Value!.Total, Is.Zero);
+                Assert.That(result.Value!.Unmatched, Is.EqualTo(new[] { "wibble", "wobbles" }));
                 Assert.That(result.Available, Is.True);
             });
         }
@@ -147,7 +148,7 @@ namespace Hypha.Knowledge.Tests
             Assert.Multiple(() =>
             {
                 Assert.That(result.Available, Is.True);
-                Assert.That(result.Value!.Select(match => match.Address.Name), Is.EqualTo(new[] { "8.3.6.3" }));
+                Assert.That(result.Value!.Hits.Select(match => match.Address.Name), Is.EqualTo(new[] { "8.3.6.3" }));
             });
         }
 
@@ -157,7 +158,7 @@ namespace Hypha.Knowledge.Tests
             QueryFixture.WriteSpecification(
                 this.Catalog("sysml2"),
                 "SysML",
-                ("10.1", "Ten", "1", true, "10.01-ten.md"),
+                ("10.1", "Ten one", "1", true, "10.01-ten.md"),
                 ("9.2", "Nine two", "1", true, "09.02-nine-two.md"),
                 ("9.10", "Nine ten", "1", true, "09.10-nine-ten.md"));
             this.Page("sysml2", "10.01-ten.md", "needle");
@@ -166,7 +167,7 @@ namespace Hypha.Knowledge.Tests
 
             var result = this.fixture.Query.SearchSpecification("needle", document: "sysml2");
 
-            Assert.That(result.Value!.Select(match => match.Address.Name), Is.EqualTo(new[] { "9.2", "9.10", "10.1" }));
+            Assert.That(result.Value!.Hits.Select(match => match.Address.Name), Is.EqualTo(new[] { "9.2", "9.10", "10.1" }));
         }
 
         [Test]
@@ -174,22 +175,22 @@ namespace Hypha.Knowledge.Tests
         {
             this.Page("kerml", "07.04.02-feature.md", "A Feature is typed by a Type.");
 
-            var result = this.fixture.Query.SearchSpecification("  is \t typed\n by  ");
+            var result = this.fixture.Query.SearchSpecification("  \"is \t typed\n by \" ");
 
             Assert.Multiple(() =>
             {
-                Assert.That(result.Value!.Select(match => match.Address.Name), Is.EqualTo(new[] { "7.4.2" }));
-                Assert.That(result.Value![0].Excerpt, Is.EqualTo("A Feature is typed by a Type."));
+                Assert.That(result.Value!.Hits.Select(match => match.Address.Name), Is.EqualTo(new[] { "7.4.2" }));
+                Assert.That(result.Value!.Hits[0].Excerpt, Is.EqualTo("A Feature is typed by a Type."));
             });
         }
 
         [Test]
         public void A_page_front_matter_is_not_searched()
         {
-            // Page writes front matter holding 'clause: "x"', which no clause text contains.
+            // Page writes front matter holding a word no clause text contains.
             this.Page("kerml", "07.04.02-feature.md", "A Feature.");
 
-            Assert.That(this.fixture.Query.SearchSpecification("clause: \"x\"").Value, Is.Empty);
+            Assert.That(this.fixture.Query.SearchSpecification("frontmatterword").Value!.Hits, Is.Empty);
         }
 
         [Test]
@@ -221,19 +222,19 @@ namespace Hypha.Knowledge.Tests
                 this.Page("sysml2", file, string.Join(' ', Enumerable.Repeat("needle", Occurrences(at))));
             }
 
-            // The most occurrences first, then by clause number: the ranking the pages were written for.
+            // Their titles are as long, so the clause that says it most is first, then the lowest number.
             var expected = Enumerable.Range(1, Count)
                 .OrderByDescending(Occurrences)
                 .ThenBy(at => at)
                 .Take(KnowledgeQuery.MaxSearchHits)
-                .Select(at => $"9.{at} {Occurrences(at)}");
+                .Select(at => $"9.{at}");
 
-            var first = this.fixture.Query.SearchSpecification("needle", document: "sysml2", limit: KnowledgeQuery.MaxSearchHits).Value!
-                .Select(match => $"{match.Address.Name} {match.Occurrences}")
+            var first = this.fixture.Query.SearchSpecification("needle", document: "sysml2", limit: KnowledgeQuery.MaxSearchHits).Value!.Hits
+                .Select(match => match.Address.Name)
                 .ToList();
             var again = QueryFixture.NewQuery(this.fixture.Layout, this.fixture.ApiLayout)
-                .SearchSpecification("needle", document: "sysml2", limit: KnowledgeQuery.MaxSearchHits).Value!
-                .Select(match => $"{match.Address.Name} {match.Occurrences}");
+                .SearchSpecification("needle", document: "sysml2", limit: KnowledgeQuery.MaxSearchHits).Value!.Hits
+                .Select(match => match.Address.Name);
 
             Assert.Multiple(() =>
             {
@@ -253,7 +254,7 @@ namespace Hypha.Knowledge.Tests
 
             var result = this.fixture.Query.SearchSpecification("needle", document: "sysml2");
 
-            Assert.That(result.Value!.Select(match => match.Address.Name), Is.EqualTo(new[] { $"9.{Count}" }));
+            Assert.That(result.Value!.Hits.Select(match => match.Address.Name), Is.EqualTo(new[] { $"9.{Count}" }));
         }
 
         [Test]
@@ -286,7 +287,7 @@ namespace Hypha.Knowledge.Tests
             Assert.Multiple(() =>
             {
                 Assert.That(result.Available, Is.True);
-                Assert.That(result.Value, Is.Empty);
+                Assert.That(result.Value!.Hits, Is.Empty);
             });
         }
 
@@ -298,13 +299,13 @@ namespace Hypha.Knowledge.Tests
             var documents = new DocumentCache();
             var reader = new ConcurrencyReader(new SpecificationReader(documents));
             var query = new KnowledgeQuery(
-                this.fixture.Layout, this.fixture.ApiLayout, documents, reader, new MetamodelDiffer(), new CrossReferenceDiffer());
+                this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), new MetamodelDiffer(), new CrossReferenceDiffer());
 
             var result = query.SearchSpecification("needle", document: "sysml2", limit: KnowledgeQuery.MaxSearchHits);
 
             Assert.Multiple(() =>
             {
-                Assert.That(result.Value, Has.Count.EqualTo(Count));
+                Assert.That(result.Value!.Hits, Has.Count.EqualTo(Count));
                 Assert.That(reader.MostAtOnce, Is.InRange(2, 8));
                 Assert.That(reader.Reads.Keys, Is.EquivalentTo(clauses.Select(clause => clause.Clause)));
                 Assert.That(reader.Reads.Values, Is.All.EqualTo(1), "each clause is read once");
@@ -329,16 +330,159 @@ namespace Hypha.Knowledge.Tests
             var documents = new DocumentCache();
             var reader = new CountingReader(new SpecificationReader(documents));
             var query = new KnowledgeQuery(
-                this.fixture.Layout, this.fixture.ApiLayout, documents, reader, new MetamodelDiffer(), new CrossReferenceDiffer());
+                this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), new MetamodelDiffer(), new CrossReferenceDiffer());
 
             var result = query.SearchSpecification("needle", document: "sysml2", limit: KnowledgeQuery.MaxSearchHits);
 
             Assert.Multiple(() =>
             {
-                Assert.That(result.Value, Has.Count.EqualTo(Count));
+                Assert.That(result.Value!.Hits, Has.Count.EqualTo(Count));
                 Assert.That(reader.IndexReads, Is.EqualTo(1));
                 Assert.That(reader.ClausesReadWithTheirIndex, Is.Zero, "every clause is read from the index the search read");
             });
+        }
+
+        [Test]
+        public void Words_need_not_stand_together_and_the_clause_that_holds_the_most_is_first()
+        {
+            this.Page("kerml", "02-conformance.md", "A chain.");
+            this.Page("kerml", "07.04.02-feature.md", "The redefinition of a feature may name a chain of others.");
+
+            var answer = this.fixture.Query.SearchSpecification("feature chain redefinition", document: "kerml").Value!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(answer.Hits[0].Address.Name, Is.EqualTo("7.4.2"));
+                Assert.That(answer.Hits[0].Matched, Is.EqualTo(new[] { "feature", "chain", "redefinition" }));
+                Assert.That(answer.Hits.Single(hit => hit.Address.Name == "2").Matched, Is.EqualTo(new[] { "chain" }));
+                Assert.That(answer.Unmatched, Is.Empty);
+            });
+        }
+
+        [Test]
+        public void The_clause_titled_with_the_word_comes_before_one_that_says_it_more_often()
+        {
+            QueryFixture.WriteSpecification(
+                this.Catalog("kerml"),
+                "KerML",
+                ("8.1", "Feature", "1", true, "08.01-feature.md"),
+                ("8.2", "Subsetting", "1", true, "08.02-subsetting.md"));
+            this.Page("kerml", "08.01-feature.md", "Subsetting, subsetting, subsetting: other matters.");
+            this.Page("kerml", "08.02-subsetting.md", "Subsetting relates two features.");
+
+            var answer = this.fixture.Query.SearchSpecification("subsetting", document: "kerml").Value!;
+
+            Assert.That(answer.Hits.Select(hit => hit.Address.Name), Is.EqualTo(new[] { "8.2", "8.1" }));
+        }
+
+        [TestCase("is a")]
+        [TestCase(":>>")]
+        public void A_text_without_a_word_to_search_on_is_looked_for_as_it_stands(string text)
+        {
+            this.Page("kerml", "07.04.02-feature.md", $"Here it {text} thing.");
+
+            var answer = this.fixture.Query.SearchSpecification(text).Value!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(answer.Hits.Select(hit => hit.Address.Name), Is.EqualTo(new[] { "7.4.2" }));
+                Assert.That(answer.Hits[0].Matched, Is.EqualTo(new[] { text }));
+            });
+        }
+
+        [Test]
+        public void The_total_counts_the_clauses_beyond_the_limit()
+        {
+            this.ManyClauses(30, "needle");
+
+            var answer = this.fixture.Query.SearchSpecification("needle", document: "sysml2", limit: 4).Value!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(answer.Hits, Has.Count.EqualTo(4));
+                Assert.That(answer.Total, Is.EqualTo(30));
+            });
+        }
+
+        [Test]
+        public void A_second_search_reads_no_clause_again()
+        {
+            var (query, reader) = this.Counted(20);
+
+            query.SearchSpecification("needle", document: "sysml2");
+            query.SearchSpecification("something else", document: "sysml2");
+
+            Assert.That(reader.Reads.Values, Is.All.EqualTo(1));
+        }
+
+        [Test]
+        public void Searches_that_start_together_read_each_clause_once()
+        {
+            const int Searches = 12;
+            var (query, reader) = this.Counted(20);
+            using var start = new Barrier(Searches);
+            var totals = new int[Searches];
+            var threads = Enumerable.Range(0, Searches)
+                .Select(at => new Thread(() =>
+                {
+                    start.SignalAndWait();
+                    totals[at] = query.SearchSpecification("needle", document: "sysml2").Value!.Total;
+                }))
+                .ToList();
+
+            threads.ForEach(thread => thread.Start());
+            threads.ForEach(thread => thread.Join());
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(totals, Is.All.EqualTo(20));
+                Assert.That(reader.Reads.Values, Is.All.EqualTo(1));
+            });
+        }
+
+        [Test]
+        public void Each_release_is_searched_in_its_own_text()
+        {
+            const string Older = "2026-02";
+            KnowledgeLookupTests.Install(this.fixture.Layout, QueryFixture.Tag, Older);
+            QueryFixture.WriteSpecification(
+                this.fixture.Layout.SpecificationCatalog(Older, "kerml"), "KerML", ("7.4.2", "Feature", "45", true, "07.04.02-feature.md"));
+            this.Page("kerml", "07.04.02-feature.md", "wibble");
+
+            string[] Found(string text, string tag) =>
+                [.. this.fixture.Query.SearchSpecification(text, "kerml", tag: tag).Value!.Hits.Select(hit => $"{hit.Address.Tag} {hit.Address.Name}")];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(Found("wibble", QueryFixture.Tag), Is.EqualTo(new[] { $"{QueryFixture.Tag} 7.4.2" }));
+                Assert.That(Found("wibble", Older), Is.Empty);
+                Assert.That(Found("feature", Older), Is.EqualTo(new[] { $"{Older} 7.4.2" }));
+                Assert.That(Found("wibble", QueryFixture.Tag), Is.EqualTo(new[] { $"{QueryFixture.Tag} 7.4.2" }));
+            });
+        }
+
+        [Test]
+        public void A_specification_generated_again_is_read_again()
+        {
+            Assert.That(this.fixture.Query.SearchSpecification("wibble", document: "sysml2").Value!.Hits, Is.Empty);
+
+            // One clause more, so the index differs in length however coarse the file system's clock.
+            this.ManyClauses(3, "wibble");
+
+            Assert.That(this.fixture.Query.SearchSpecification("wibble", document: "sysml2").Value!.Total, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void A_search_that_failed_on_a_missing_page_works_once_the_page_is_there()
+        {
+            var page = Path.Combine(this.Catalog("kerml").DirectoryName!, "07.04.02-feature.md");
+            File.Delete(page);
+
+            Assert.That(() => this.fixture.Query.SearchSpecification("needle"), Throws.TypeOf<KnowledgeLookupException>());
+
+            this.Page("kerml", "07.04.02-feature.md", "needle");
+
+            Assert.That(this.fixture.Query.SearchSpecification("needle").Value!.Total, Is.EqualTo(1));
         }
 
         [TestCase(null, null, 20)]
@@ -351,10 +495,24 @@ namespace Hypha.Knowledge.Tests
             Assert.That(() => this.fixture.Query.SearchSpecification(text!, document, limit), Throws.InstanceOf<ArgumentException>());
         }
 
+        // A query over a SysML index of a number of clauses that say needle, and the reader that counts
+        // how often it reads each.
+        private (KnowledgeQuery Query, ConcurrencyReader Reader) Counted(int clauses)
+        {
+            this.ManyClauses(clauses, "needle");
+            var documents = new DocumentCache();
+            var reader = new ConcurrencyReader(new SpecificationReader(documents));
+
+            return (
+                new KnowledgeQuery(
+                    this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), new MetamodelDiffer(), new CrossReferenceDiffer()),
+                reader);
+        }
+
         private FileInfo Catalog(string document) => this.fixture.Layout.SpecificationCatalog(QueryFixture.Tag, document);
 
         private void Page(string document, string file, string text) =>
-            File.WriteAllText(Path.Combine(this.Catalog(document).DirectoryName!, file), $"---\nclause: \"x\"\n---\n\n{text}\n");
+            File.WriteAllText(Path.Combine(this.Catalog(document).DirectoryName!, file), $"---\nclause: \"frontmatterword\"\n---\n\n{text}\n");
 
         // A SysML index of clauses 9.1 to 9.<count>, in that order, each page holding the text.
         private (string Clause, string Title, string Pages, bool Normative, string File)[] ManyClauses(int count, string text)

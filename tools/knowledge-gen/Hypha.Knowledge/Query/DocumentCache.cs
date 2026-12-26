@@ -79,9 +79,14 @@ namespace Hypha.Knowledge.Query
                     $"{file.FullName} is not a complete generated document. Regenerate it with '{regenerate}'.");
             }
 
-            this.entries[file.FullName] = new Entry(stamp, document);
+            // Two callers can read the same file at the same time; both get the document held first, since
+            // what is derived from a document is kept with its instance (SpecificationIndexCache).
+            var kept = this.entries.AddOrUpdate(
+                file.FullName,
+                _ => new Entry(stamp, document),
+                (_, current) => current.Stamp == stamp && current.Value is T ? current : new Entry(stamp, document));
 
-            return document;
+            return (T)kept.Value;
         }
 
         /// <summary>Reads a generated page as UTF-8 text, without keeping it.</summary>

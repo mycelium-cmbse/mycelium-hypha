@@ -58,7 +58,8 @@ namespace Hypha.Mcp
               only when it is named.
             - hypha_search: find metaclasses, library declarations, clauses and worked examples by name,
               qualified name, clause number or title; each hit has a hypha:// address.
-            - hypha_search_spec: find the specification clauses whose text says a word or phrase. Read a
+            - hypha_search_spec: find the specification clauses that treat a subject, by key words, best
+              first; double quotes make an exact phrase. A hit may hold only some of the words. Read a
               clause with hypha_spec before quoting it; an excerpt is not a quotation.
             - hypha_resolve: the generated page a hypha:// address names.
             - hypha_lookup: an element page, a model-library declaration or a worked example model the

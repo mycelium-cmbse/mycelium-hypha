@@ -44,32 +44,8 @@ namespace Hypha.Knowledge.Tests
         [Test]
         public void The_specification_text_spec_extract_writes_reads_back()
         {
-            // spec-extract is Python; this is the one check that its real output fits the C# contract. It needs
-            // a release whose specification text was generated locally, so it is ignored in CI.
-            var real = Repository.Layout is null
-                ? null
-                : new DirectoryInfo(Path.Combine(Repository.Layout.Root.FullName, "knowledge"))
-                    .EnumerateDirectories()
-                    .Select(release => new DirectoryInfo(Path.Combine(release.FullName, "spec")))
-                    .Where(spec => File.Exists(Path.Combine(spec.FullName, "kerml", "index.json"))
-                                   && File.Exists(Path.Combine(spec.FullName, "sysml2", "index.json")))
-                    .OrderByDescending(spec => spec.Parent!.Name, StringComparer.Ordinal)
-                    .FirstOrDefault();
-
-            if (real is null)
-            {
-                Assert.Ignore("no release in this checkout has generated its specification text");
-            }
-
-            var spec = new DirectoryInfo(this.fixture.Layout.SpecificationCatalog(QueryFixture.Tag, "kerml").DirectoryName!).Parent!;
-            spec.Delete(recursive: true);
-
-            foreach (var file in real.EnumerateFiles("*", SearchOption.AllDirectories))
-            {
-                var target = Path.Combine(spec.FullName, Path.GetRelativePath(real.FullName, file.FullName));
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                file.CopyTo(target);
-            }
+            // spec-extract is Python; this is the one check that its real output fits the C# contract.
+            this.CopyRealSpecifications();
 
             var conformance = this.fixture.Query.Clause("kerml", "2");
             var scope = this.fixture.Query.Clause("sysml2", "1");
@@ -80,6 +56,23 @@ namespace Hypha.Knowledge.Tests
                 Assert.That(conformance.Value.Text, Does.StartWith("# 2 Conformance"));
                 Assert.That(scope.Value!.Title, Is.EqualTo("Scope"));
                 Assert.That(this.fixture.Query.Search("Conformance", kind: HyphaAddress.Kerml).Value, Is.Not.Empty);
+            });
+        }
+
+        [Test]
+        public void On_the_real_specification_text_the_clause_about_a_subject_comes_first()
+        {
+            // Titles rather than clause numbers, which can differ between releases.
+            this.CopyRealSpecifications();
+
+            var subsetting = this.fixture.Query.SearchSpecification("subsetting").Value!;
+            var chain = this.fixture.Query.SearchSpecification("feature chain redefinition").Value!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(subsetting.Hits[0].Title, Is.EqualTo("Subsetting"));
+                Assert.That(chain.Hits[0].Matched, Is.EqualTo(new[] { "feature", "chain", "redefinition" }));
+                Assert.That(chain.Unmatched, Is.Empty);
             });
         }
 
@@ -776,6 +769,36 @@ namespace Hypha.Knowledge.Tests
             Directory.Delete(this.fixture.Layout.SpecificationCatalog(QueryFixture.Tag, "kerml").DirectoryName!, recursive: true);
 
             Assert.That(this.fixture.Query.Releases().Releases.Single().Artifacts.Specification, Is.False);
+        }
+
+        // Puts the newest specification text generated in this checkout in place of the fixture's. Ignores
+        // the test where there is none, as in CI: the text is never committed.
+        private void CopyRealSpecifications()
+        {
+            var real = Repository.Layout is null
+                ? null
+                : new DirectoryInfo(Path.Combine(Repository.Layout.Root.FullName, "knowledge"))
+                    .EnumerateDirectories()
+                    .Select(release => new DirectoryInfo(Path.Combine(release.FullName, "spec")))
+                    .Where(spec => File.Exists(Path.Combine(spec.FullName, "kerml", "index.json"))
+                                   && File.Exists(Path.Combine(spec.FullName, "sysml2", "index.json")))
+                    .OrderByDescending(spec => spec.Parent!.Name, StringComparer.Ordinal)
+                    .FirstOrDefault();
+
+            if (real is null)
+            {
+                Assert.Ignore("no release in this checkout has generated its specification text");
+            }
+
+            var spec = new DirectoryInfo(this.fixture.Layout.SpecificationCatalog(QueryFixture.Tag, "kerml").DirectoryName!).Parent!;
+            spec.Delete(recursive: true);
+
+            foreach (var file in real.EnumerateFiles("*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(spec.FullName, Path.GetRelativePath(real.FullName, file.FullName));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                file.CopyTo(target);
+            }
         }
     }
 }

@@ -81,6 +81,7 @@ def main(argv: list[str] | None = None) -> int:
         out_dir = out_base / meta.out_subdir if meta.out_subdir else out_base
         write_clauses(clauses, out_dir)
         write_index(clauses, out_dir)
+        # Last: a running 'hypha serve' reads the pages again once this file changes.
         write_index_json(clauses, out_dir)
 
     return 0
