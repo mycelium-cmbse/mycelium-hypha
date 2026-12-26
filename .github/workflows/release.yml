@@ -137,16 +137,17 @@ jobs:
           fi
           echo "the self-contained build generated ${count} files"
 
+      - name: Restore the .NET tools
+        # The versions are in .config/dotnet-tools.json, where Dependabot updates them.
+        run: dotnet tool restore
+
       - name: Generate THIRD-PARTY-NOTICES.txt
         run: |
           set -euo pipefail
 
           # A self-contained single file bundles every transitive dependency's bytes, so their
           # attribution notices have to travel with it.
-          dotnet tool install --global nuget-license --version 4.0.18
-          export PATH="$PATH:$HOME/.dotnet/tools"
-
-          nuget-license \
+          dotnet nuget-license \
             --input tools/hypha-cli/Hypha.Tools/Hypha.Tools.csproj \
             --include-transitive \
             --output Markdown \
@@ -180,9 +181,7 @@ jobs:
         # archive and the .nupkg also keep the SPDX manifest under _manifest/ that GenerateSBOM wrote.
         run: |
           set -euo pipefail
-          dotnet tool install --global CycloneDX --version 6.3.2
-          export PATH="$PATH:$HOME/.dotnet/tools"
-          dotnet-CycloneDX tools/hypha-cli/Hypha.Tools/Hypha.Tools.csproj \
+          dotnet dotnet-CycloneDX tools/hypha-cli/Hypha.Tools/Hypha.Tools.csproj \
             --output ReleaseBuilds \
             --filename "hypha-tools-${VERSION}.cdx.json" \
             --output-format Json \
