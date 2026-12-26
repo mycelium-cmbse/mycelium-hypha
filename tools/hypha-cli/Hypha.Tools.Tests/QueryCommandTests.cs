@@ -125,6 +125,7 @@ namespace Hypha.Tools.Tests
             yield return Case("query search --text X --kind K --limit 5 -t T", mock => mock.Search("X", "K", 5, "T"));
             yield return Case("query search-specification --text X", mock => mock.SearchSpecification("X", null, 20, null));
             yield return Case("query search-specification --text X --document kerml --limit 5 -t T", mock => mock.SearchSpecification("X", "kerml", 5, "T"));
+            yield return Case("query search-specification --text X --phrase", mock => mock.SearchSpecification("\"X\"", null, 20, null));
             yield return Case("query resolve --address hypha://T/metamodel/N", mock => mock.Resolve(new HyphaAddress("T", "metamodel", "N")));
         }
 
@@ -165,6 +166,33 @@ namespace Hypha.Tools.Tests
             Assert.That(result, Is.EqualTo(0), console.Output);
             this.api.Verify(call, Times.Once());
             this.api.VerifyNoOtherCalls();
+            this.knowledge.VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public async Task A_blank_phrase_is_passed_on_unquoted_for_the_search_to_refuse()
+        {
+            this.knowledge.DefaultValueProvider = new EmptyAnswers();
+            using var console = new RecordedConsole();
+
+            await this.Run(["query", "search-specification", "--phrase", "--text", " "]);
+
+            this.knowledge.Verify(mock => mock.SearchSpecification(" ", null, 20, null), Times.Once);
+        }
+
+        [TestCase("say \"it\"")]
+        [TestCase("say \u201Cit\u201D")]
+        public async Task A_phrase_that_holds_a_quote_is_refused(string text)
+        {
+            using var console = new RecordedConsole();
+
+            var result = await this.Run(["query", "search-specification", "--phrase", "--text", text]);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result, Is.EqualTo(1));
+                Assert.That(console.Output, Does.Contain("cannot hold a double quote"));
+            });
             this.knowledge.VerifyNoOtherCalls();
         }
 
@@ -265,5 +293,9 @@ namespace Hypha.Tools.Tests
         private Task<int> Run(string commandLine) =>
             new QueryCommand.Handler(this.query, this.knowledge.Object, this.api.Object)
                 .InvokeAsync(this.root.Parse(commandLine), CancellationToken.None);
+
+        private Task<int> Run(string[] arguments) =>
+            new QueryCommand.Handler(this.query, this.knowledge.Object, this.api.Object)
+                .InvokeAsync(this.root.Parse(arguments), CancellationToken.None);
     }
 }

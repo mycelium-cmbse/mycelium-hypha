@@ -204,6 +204,17 @@ namespace Hypha.Knowledge
             // and both queries share it.
             services.AddSingleton<IDocumentCache, DocumentCache>();
             services.AddSingleton<ISpecificationReader, SpecificationReader>();
+
+            // The search of the specification text: the index cache is what has to be a singleton, so that
+            // a server reads the clause pages once.
+            services.AddSingleton<ISpecificationTokenizer, SpecificationTokenizer>();
+            services.AddSingleton<ISpecificationQueryParser, SpecificationQueryParser>();
+            services.AddSingleton<ISpecificationIndexBuilder, SpecificationIndexBuilder>();
+            services.AddSingleton<ISpecificationIndexCache, SpecificationIndexCache>();
+            services.AddSingleton<ISpecificationRanker, SpecificationRanker>();
+            services.AddSingleton<ISpecificationExcerpter, SpecificationExcerpter>();
+            services.AddSingleton<ISpecificationSearch, SpecificationSearch>();
+
             services.AddSingleton<IMetamodelDiffer, MetamodelDiffer>();
             services.AddSingleton<ICrossReferenceDiffer, CrossReferenceDiffer>();
             services.AddSingleton<IKnowledgeQuery, KnowledgeQuery>();

@@ -38,7 +38,7 @@ namespace Hypha.Knowledge.Tests
             // One cache for both queries, as AddHyphaKnowledge registers them.
             this.Documents = new DocumentCache();
             var specifications = new SpecificationReader(this.Documents);
-            this.Query = new KnowledgeQuery(this.Layout, this.ApiLayout, this.Documents, specifications, new MetamodelDiffer(), new CrossReferenceDiffer());
+            this.Query = new KnowledgeQuery(this.Layout, this.ApiLayout, this.Documents, specifications, SearchThrough(specifications), new MetamodelDiffer(), new CrossReferenceDiffer());
             this.Api = new ApiQuery(this.ApiLayout, this.Layout, this.Documents, specifications);
 
             KnowledgeLookupTests.Install(this.Layout, Tag);
@@ -105,8 +105,22 @@ namespace Hypha.Knowledge.Tests
         public static KnowledgeQuery NewQuery(IKnowledgeLayout layout, IApiLayout apiLayout)
         {
             var documents = new DocumentCache();
+            var specifications = new SpecificationReader(documents);
 
-            return new KnowledgeQuery(layout, apiLayout, documents, new SpecificationReader(documents), new MetamodelDiffer(), new CrossReferenceDiffer());
+            return new KnowledgeQuery(
+                layout, apiLayout, documents, specifications, SearchThrough(specifications), new MetamodelDiffer(), new CrossReferenceDiffer());
+        }
+
+        // The specification search as AddHyphaKnowledge composes it, reading the clauses through a reader.
+        public static SpecificationSearch SearchThrough(ISpecificationReader reader)
+        {
+            var tokenizer = new SpecificationTokenizer();
+
+            return new SpecificationSearch(
+                new SpecificationQueryParser(tokenizer),
+                new SpecificationIndexCache(new SpecificationIndexBuilder(reader, tokenizer)),
+                new SpecificationRanker(),
+                new SpecificationExcerpter(tokenizer));
         }
 
         public static ApiQuery NewApi(IApiLayout apiLayout, IKnowledgeLayout layout)

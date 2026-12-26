@@ -83,7 +83,7 @@ namespace Hypha.Mcp.Tools
             Answer.Of(() => this.query.Search(text, kind, limit, tag));
 
         /// <summary>Searches the text of a release's specification clauses.</summary>
-        /// <param name="text">The word or phrase to look for.</param>
+        /// <param name="text">The words to look for, and exact phrases in double quotes.</param>
         /// <param name="document">Only this specification, or <c>null</c> for the language's, KerML and SysML v2 Part 1.</param>
         /// <param name="limit">The most clauses returned.</param>
         /// <param name="tag">The release; the default release when <c>null</c>.</param>
@@ -91,12 +91,14 @@ namespace Hypha.Mcp.Tools
         /// <exception cref="McpException">The search could not be run; the message says why.</exception>
         [McpServerTool(Name = "hypha_search_spec", Title = "Search specification text", ReadOnly = true, Idempotent = true, OpenWorld = false, Destructive = false)]
         [Description(
-            "Finds the KerML and SysML v2 specification clauses whose text contains a word or phrase, ignoring case and "
-            + "line breaks, the clauses that say it most first. Each has a hypha:// address, how often it says it and an "
-            + "excerpt. Use it to find where the specification talks about something, then read the clause with "
-            + "hypha_spec before quoting it: an excerpt is not a quotation.")]
+            "Finds the KerML and SysML v2 specification clauses that treat a subject, by the words of their text and title, "
+            + "best first. A clause need not hold every word; put double quotes around a phrase it must contain exactly. "
+            + "Each hit has a hypha:// address, the words it 'matched' and an excerpt; 'total' counts all the clauses found "
+            + "and 'unmatched' names the words no clause holds, so try the specification's own words for those. 'ignored' "
+            + "names the punctuation and common words that were not searched on: put one in double quotes to look for it, "
+            + "such as \"#\". Operators such as :>> are searched like words. Read the clause with hypha_spec before quoting it: an excerpt is not a quotation.")]
         public string SearchSpec(
-            [Description("The word or phrase to look for, such as 'redefinition' or 'is typed by'.")] string text,
+            [Description("The words to look for, such as: feature chain redefinition. An exact phrase stands in double quotes, such as: \"is typed by\".")] string text,
             [Description("Only this specification: kerml, sysml2 or sysml2-transformation (the SysML v1 to v2 mapping, searched only when named).")] string? document = null,
             [Description("The most clauses returned, from 1 to 200.")] int limit = 20,
             [Description(TagDescription)] string? tag = null) =>

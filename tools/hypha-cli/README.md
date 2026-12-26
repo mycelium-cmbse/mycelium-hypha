@@ -132,7 +132,8 @@ hypha query keyword --word ':>>' --grammar sysml
 hypha query constraints --class PartUsage --own-only
 hypha query diff --from 2026-02 --to 2026-05 --element PartUsage
 hypha query search --text Feature --kind metamodel
-hypha query search-specification --text "is typed by" --document kerml
+hypha query search-specification --text "feature chain redefinition"
+hypha query search-specification --text "is typed by" --phrase --document kerml
 hypha query resolve --address hypha://2026-05/metamodel/PartUsage
 hypha query api type --name Commit
 hypha query api schema --name CommitRequest
@@ -149,6 +150,12 @@ an argument a question refuses, exits 1.
 
 `lookup` and `query` read the indexes through the same typed contracts and cache, so an index the
 generators could not have written is refused by both.
+
+**Many questions from a script.** Each `hypha query` is a new process that reads what it needs again.
+For `search-specification` that means building the search index every time, about 0.85 seconds a call. A
+script that searches often should start `hypha serve` once and call its `hypha_search_spec` tool: the
+first search costs about the same, and later ones take some milliseconds. `hypha serve` speaks the Model
+Context Protocol over standard input and output, so use an MCP client library (see "MCP server" below).
 
 ### JSON output
 
@@ -310,7 +317,7 @@ argument whose values are the `hypha query` verbs that answer the same thing:
 | `hypha_syntax` | `cross-reference`, `feature-assignments`, `built-by`, `keyword`. |
 | `hypha_spec` | `clause` (verbatim text), `elements-in-clause`. |
 | `hypha_search` | Metaclasses, library declarations, clauses and worked examples by name, each with a `hypha://` address. |
-| `hypha_search_spec` | The clauses whose text says a word or phrase, the ones that say it most first, each with its `hypha://` address and an excerpt. |
+| `hypha_search_spec` | The clauses that treat a subject, by key words or an exact phrase in double quotes, best first, each with its `hypha://` address, the words it matched and an excerpt. |
 | `hypha_resolve` | The page a `hypha://` address names. |
 | `hypha_lookup` | An element page, a model-library declaration or a worked example, a page at a time. |
 | `hypha_diff` | What changed between two installed releases. |

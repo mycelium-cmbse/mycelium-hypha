@@ -79,6 +79,20 @@ namespace Hypha.Tools.Commands
         private static Option<bool> Flag(string name, string description) =>
             new(name) { Description = description, DefaultValueFactory = _ => false };
 
+        /// <summary>Quotes a text, so that a specification search looks for it as one exact phrase.</summary>
+        /// <param name="text">The phrase.</param>
+        /// <returns>The phrase in double quotes, or the text itself when it is blank, for the search to refuse.</returns>
+        /// <exception cref="ArgumentException"><paramref name="text"/> holds a double quote, straight or curly.</exception>
+        private static string Phrase(string text)
+        {
+            if (text.AsSpan().IndexOfAny('"', '\u201C', '\u201D') >= 0)
+            {
+                throw new ArgumentException("The --text of --phrase cannot hold a double quote. Leave out the quotes, or leave out --phrase.");
+            }
+
+            return string.IsNullOrWhiteSpace(text) ? text : $"\"{text}\"";
+        }
+
         /// <summary>Serializes a result through <see cref="QueryJsonContext.Readable"/>.</summary>
         /// <typeparam name="T">The result's type, which the context must hold.</typeparam>
         /// <param name="result">The result.</param>
@@ -321,17 +335,21 @@ namespace Hypha.Tools.Commands
                 question => Node(question.Knowledge.Search(question.Get(text)!, question.Get(kind), question.Get(limit), question.Tag)),
                 text, kind, limit);
 
-            var phrase = Required("--text", "The word or phrase to look for in the clause text, ignoring case and line breaks.");
+            var words = Required("--text", "The words to look for in the clause text, best clauses first; an exact phrase stands in double quotes.");
+            var phrase = Flag("--phrase", "Look for the whole text as one exact phrase, without having to quote it for the shell.");
             var specification = Optional("--document", "Only this specification: kerml, sysml2 or sysml2-transformation (searched only when named).");
             var clauses = new Option<int>("--limit")
             {
                 Description = $"The most clauses returned, from 1 to {KnowledgeQuery.MaxSearchHits}.",
                 DefaultValueFactory = _ => 20,
             };
-            this.Verb(this, "search-specification", "Search the text of the KerML and SysML specification clauses", Release,
+            this.Verb(this, "search-specification", "Search the text of the KerML and SysML specification clauses. For many searches, use hypha serve, which keeps the index in memory.", Release,
                 question => Node(question.Knowledge.SearchSpecification(
-                    question.Get(phrase)!, question.Get(specification), question.Get(clauses), question.Tag)),
-                phrase, specification, clauses);
+                    question.Get(phrase) ? Phrase(question.Get(words)!) : question.Get(words)!,
+                    question.Get(specification),
+                    question.Get(clauses),
+                    question.Tag)),
+                words, phrase, specification, clauses);
 
             var address = Required("--address", "The address, such as hypha://2026-05/metamodel/PartUsage.");
             this.Verb(this, "resolve", "The generated page a hypha:// address names", null,

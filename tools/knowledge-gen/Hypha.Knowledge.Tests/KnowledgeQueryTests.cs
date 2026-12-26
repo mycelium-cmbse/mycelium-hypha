@@ -734,7 +734,7 @@ namespace Hypha.Knowledge.Tests
                     It.IsAny<string>()))
                 .Throws(new KnowledgeLookupException("refused by the cache"));
             var query = new KnowledgeQuery(
-                this.fixture.Layout, this.fixture.ApiLayout, documents.Object, new SpecificationReader(documents.Object), new MetamodelDiffer(), new CrossReferenceDiffer());
+                this.fixture.Layout, this.fixture.ApiLayout, documents.Object, new SpecificationReader(documents.Object), Mock.Of<ISpecificationSearch>(), new MetamodelDiffer(), new CrossReferenceDiffer());
 
             Assert.That(
                 () => query.Subclasses("Usage"),
@@ -748,15 +748,17 @@ namespace Hypha.Knowledge.Tests
             var apiLayout = this.fixture.ApiLayout;
             var documents = this.fixture.Documents;
             var specifications = new SpecificationReader(documents);
+            var search = Mock.Of<ISpecificationSearch>();
             var differ = new MetamodelDiffer();
             var crossReferenceDiffer = new CrossReferenceDiffer();
 
             Assert.Multiple(() =>
             {
-                Assert.That(() => new KnowledgeQuery(layout, apiLayout, null!, specifications, differ, crossReferenceDiffer), Throws.ArgumentNullException);
-                Assert.That(() => new KnowledgeQuery(layout, apiLayout, documents, null!, differ, crossReferenceDiffer), Throws.ArgumentNullException);
-                Assert.That(() => new KnowledgeQuery(layout, apiLayout, documents, specifications, null!, crossReferenceDiffer), Throws.ArgumentNullException);
-                Assert.That(() => new KnowledgeQuery(layout, apiLayout, documents, specifications, differ, null!), Throws.ArgumentNullException);
+                Assert.That(() => new KnowledgeQuery(layout, apiLayout, null!, specifications, search, differ, crossReferenceDiffer), Throws.ArgumentNullException);
+                Assert.That(() => new KnowledgeQuery(layout, apiLayout, documents, null!, search, differ, crossReferenceDiffer), Throws.ArgumentNullException);
+                Assert.That(() => new KnowledgeQuery(layout, apiLayout, documents, specifications, null!, differ, crossReferenceDiffer), Throws.ArgumentNullException);
+                Assert.That(() => new KnowledgeQuery(layout, apiLayout, documents, specifications, search, null!, crossReferenceDiffer), Throws.ArgumentNullException);
+                Assert.That(() => new KnowledgeQuery(layout, apiLayout, documents, specifications, search, differ, null!), Throws.ArgumentNullException);
                 Assert.That(() => new ApiQuery(apiLayout, layout, null!, specifications), Throws.ArgumentNullException);
                 Assert.That(() => new ApiQuery(apiLayout, layout, documents, null!), Throws.ArgumentNullException);
                 Assert.That(() => new SpecificationReader(null!), Throws.ArgumentNullException);

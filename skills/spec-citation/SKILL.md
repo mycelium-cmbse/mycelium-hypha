@@ -34,9 +34,14 @@ clauses, and a search reads it only when it is named.
   | A clause's verbatim text, title, pages and whether it is normative | `clause` | `document`, `clause` (such as `7.4.2`) |
   | The elements a clause treats | `elements-in-clause` | `document`, `clause`; `includeSubclauses` |
 
-- `hypha_search_spec` with `text` (and optionally `document`): the clauses whose text says a word or
-  phrase, those that say it most first, each with an excerpt. An excerpt is **not a quotation**: read
-  the clause with `hypha_spec` before quoting it.
+- `hypha_search_spec` with `text` (and optionally `document`): the clauses that treat a subject, best
+  first. Give key words, not a sentence; put double quotes around wording a clause must contain
+  exactly, such as `"is typed by"`. Each hit names the words it `matched`, and may hold only some of
+  them. `unmatched` names the words no clause holds: search again with the specification's own terms
+  before saying it does not cover the subject. `ignored` names the punctuation and common words that
+  were not searched on; put one in double quotes to look for it, such as `"#"`. Operators such as `:>>`
+  are searched like words. An excerpt is **not a quotation**: read the clause with `hypha_spec` before
+  quoting it.
 - `hypha_search` with `text` and `kind: "kerml"`, `kind: "sysml2"` or `kind: "sysml2-transformation"`: a
   clause by its number or title.
 - `hypha_syntax` with `question: "cross-reference"` and `element`: the clauses that treat a metamodel
@@ -107,7 +112,7 @@ code blocks for textual-notation examples. Keep or drop the markers, but never c
    - a metamodel element: its clauses from `hypha_syntax` `cross-reference`;
    - a topic: `hypha_search_spec` for what the text says, or `hypha_search` for a clause title.
 2. Read each clause you quote with `hypha_spec` `clause`. For a topic several clauses treat, read the
-   few that say it most, not every hit.
+   few that treat it, not every hit.
 3. Quote verbatim, attributed in the format above, with the release, and flag each quote as normative
    or informative.
 4. If the specification does not cover it, say so; never fabricate. If the text is unavailable,

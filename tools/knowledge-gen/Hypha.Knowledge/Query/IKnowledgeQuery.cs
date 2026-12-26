@@ -475,10 +475,13 @@ namespace Hypha.Knowledge.Query
         QueryResult<ResolvedAddress> Resolve(HyphaAddress address);
 
         /// <summary>
-        /// Searches the text of the release's specification clauses for a word or phrase, ignoring case
-        /// and line breaks.
+        /// Searches the text of the release's specification clauses for words and exact phrases, ignoring
+        /// case and line breaks.
         /// </summary>
-        /// <param name="text">The word or phrase to look for.</param>
+        /// <param name="text">
+        /// The words to look for, of which a clause need not hold all, and exact phrases in double quotes, of
+        /// which it does. A text of words too common to search on, such as <c>is a</c>, is one exact phrase.
+        /// </param>
         /// <param name="document">
         /// Only this specification, <c>kerml</c>, <c>sysml2</c> or <c>sysml2-transformation</c>, or <c>null</c> for
         /// the first two, the language's.
@@ -486,9 +489,11 @@ namespace Hypha.Knowledge.Query
         /// <param name="limit">The most clauses returned, from 1 to <c>200</c>.</param>
         /// <param name="tag">The release, or <c>null</c> for the default.</param>
         /// <returns>
-        /// The clauses whose text contains it, the most occurrences first, then by specification and clause
-        /// number, each with an excerpt; empty when none does. Grounded as <see cref="Provenance.Derived"/>,
-        /// since the ranking is this library's: read a clause before quoting it.
+        /// The best clauses first, each with the words it holds and an excerpt, how many clauses were found,
+        /// the words no clause holds and those too common to search on; no hits when nothing is found. A clause ranks higher the more of the
+        /// words it holds, the rarer they are, and when its title has them; a tie is in the order of the
+        /// specification, then the clause number. Grounded as <see cref="Provenance.Derived"/>, since the
+        /// ranking is this library's: read a clause before quoting it.
         /// <see cref="QueryResult{T}.Unavailable"/> when none of the specifications searched has been generated.
         /// </returns>
         /// <exception cref="System.ArgumentException">
@@ -498,6 +503,6 @@ namespace Hypha.Knowledge.Query
         /// <exception cref="Lookup.KnowledgeLookupException">
         /// The release is not installed, has no default, or a specification index or page is invalid.
         /// </exception>
-        QueryResult<IReadOnlyList<SpecificationMatch>> SearchSpecification(string text, string? document = null, int limit = 20, string? tag = null);
+        QueryResult<SpecificationSearchAnswer> SearchSpecification(string text, string? document = null, int limit = 20, string? tag = null);
     }
 }
