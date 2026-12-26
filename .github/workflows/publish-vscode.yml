@@ -7,6 +7,9 @@ name: Publish VS Code extension
 #
 # Each target's VSIX bundles a self-contained hypha CLI built from this checkout. The run refuses
 # to publish unless that CLI is the exact code of the hypha tools release it is labelled with.
+#
+# A published version is tagged `code-v<version>` on the commit it was built from. A later run for the
+# same version, to add a target or the other registry, has to be of that commit: start it on the tag.
 
 on:
   workflow_dispatch:
@@ -55,6 +58,10 @@ jobs:
       # The build provenance of each VSIX (actions/attest).
       attestations: write
       artifact-metadata: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      marketplace: ${{ steps.marketplace.outcome }}
+      open-vsx: ${{ steps.open-vsx.outcome }}
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -98,6 +105,19 @@ jobs:
           else
             echo "PRE_RELEASE_FLAG=" >> "$GITHUB_ENV"
           fi
+
+      - name: Refuse a version that was published from another commit
+        # Before anything is published: the packages of one version all come from one commit.
+        id: version
+        run: |
+          set -euo pipefail
+          tag="code-v$(jq -er .version extensions/vscode/package.json)"
+          commit="$(git rev-parse HEAD)"
+          if tagged="$(git rev-parse --verify --quiet "refs/tags/${tag}^{commit}")" && [ "$tagged" != "$commit" ]; then
+            echo "::error::${tag} is on ${tagged}, not on ${commit}. Start the run on the tag to add to that version, or raise the version."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Check the CLI matches its tools release
         # Compares what the bundled CLI is built from: tools/ without the test projects and the
@@ -156,6 +176,7 @@ jobs:
           subject-path: extensions/vscode/hypha-*.vsix
 
       - name: Publish to the Visual Studio Marketplace
+        id: marketplace
         if: github.event.inputs.marketplace == 'true'
         working-directory: extensions/vscode
         run: |
@@ -171,6 +192,7 @@ jobs:
       # so no Open VSX token is stored. --trusted-publishing fails rather than fall back to a token.
       # The VSIXs are the ones published above, so both registries carry the same packages.
       - name: Publish to Open VSX
+        id: open-vsx
         if: github.event.inputs.open-vsx == 'true'
         working-directory: extensions/vscode
         run: |
@@ -180,3 +202,39 @@ jobs:
             packages+=("hypha-${target}.vsix")
           done
           npx --no-install ovsx publish --trusted-publishing $PRE_RELEASE_FLAG --packagePath "${packages[@]}"
+
+  # A job of its own, so that the one that runs the npm packages gets no token that can write to the
+  # repository, and so that a failure here is repaired by re-running this job alone. It also runs when
+  # one registry took the version and the other failed: that version is published.
+  tag:
+    name: Tag the published version
+    needs: publish
+    if: ${{ !cancelled() && (needs.publish.outputs.marketplace == 'success' || needs.publish.outputs.open-vsx == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Tag the version
+        # `code-v*`, not `vscode-v*`: the Claude Desktop bundle workflow starts on every `v*` tag.
+        env:
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse HEAD)"
+          if tagged="$(git rev-parse --verify --quiet "refs/tags/${TAG}^{commit}")"; then
+            if [ "$tagged" != "$commit" ]; then
+              echo "::error::${TAG} is on ${tagged}, but this run published from ${commit}."
+              exit 1
+            fi
+            echo "${TAG} is already on ${commit}."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "VS Code extension ${TAG#code-v}"
+          git push origin "refs/tags/${TAG}"

@@ -6,7 +6,7 @@ Three things ship from this repository, on **independent version lines**:
 | --- | --- | --- |
 | the `hypha` **tools** (the CLI, and `hypha serve`, the MCP server) | `tools-vX.Y.Z` | [the Release workflow](#releasing-the-tools) |
 | the `hypha` **plugin** (skills, the MCP server launcher, the client manifests) | `vX.Y.Z` | [the steps below](#releasing-the-plugin) |
-| the **VS Code extension** | none | the *Publish VS Code extension* workflow; see `extensions/vscode/DEVELOPMENT.md` |
+| the **VS Code extension** | `code-vX.Y.Z` | the *Publish VS Code extension* workflow; see `extensions/vscode/DEVELOPMENT.md` |
 
 The version lines are independent, but the releases are not: **the plugin depends on the tools.** Its
 launcher (`bin/hypha-launch`) starts no server of its own. On a client's first start it downloads the
@@ -39,6 +39,8 @@ and hands the client over to `hypha serve`. The VS Code extension bundles that s
    fails for one built before the workflow attested them.
 3. **The VS Code extension**, built from the same tools tag: start *Publish VS Code extension* with that
    version (`tools/` on the run's commit, its tests aside, has to match the tag; the workflow checks).
+   Once published, the workflow tags that commit `code-vX.Y.Z`; a run that adds a target or a registry
+   to that version later is started on this tag.
    It attests each VSIX before publishing; check one with
    `gh attestation verify hypha-<target>.vsix --repo mycelium-cmbse/mycelium-hypha`.
 4. **The security and deployment profile**, once the extension is published to every registry it goes

@@ -83,10 +83,8 @@ It uses Marketplace **Trusted Publishing**: GitHub Actions proves its identity t
   targets (default `win32-x64 linux-x64 linux-arm64`), whether to publish a pre-release (default
   yes), and where to: the Marketplace (default yes), Open VSX (default no), or both, from the same
   VSIXs. Publish a new version for every supported target: users of a target left out stay on the
-  previous version. A target can be added to an already published version by a later run with only
-  that target. It
-  refuses to publish when `tools/` or `sources/PrimitiveTypes.xmi` differs from the
-  `tools-v<cli-version>` tag, so the bundled CLI is always exactly that release. The test projects
+  previous version. It refuses to publish when `tools/` or `sources/PrimitiveTypes.xmi` differs from
+  the `tools-v<cli-version>` tag, so the bundled CLI is always exactly that release. The test projects
   and the spec-extract tests are left out of the comparison, since none of them is bundled.
 - **Open VSX** (open-vsx.org) is where VSCodium, Cursor and other VS Code-compatible editors install
   from. The run publishes there with `ovsx publish --trusted-publishing`, Open VSX's Trusted
@@ -98,7 +96,21 @@ It uses Marketplace **Trusted Publishing**: GitHub Actions proves its identity t
   first version, 1.0.0, was published by hand with a one-time access token (`ovsx publish`
   reading `OVSX_PAT`), from VSIXs built at the commit that published it to the Marketplace.
   A version Open VSX already has is refused, as on the Marketplace: to add Open VSX to a version
-  already on the Marketplace, run with only Open VSX chosen.
+  already on the Marketplace, run with only Open VSX chosen, on the version's tag.
+- Once a registry has taken the version, the run tags its commit `code-v<version>`, for a pre-release
+  too. The tag cannot be moved or deleted. All packages of one version come from that commit: a run
+  for a version that is tagged on another commit is refused before anything is published.
+- To add a target or a registry to a published version, start the run on its tag: under **Run
+  workflow**, choose `code-v<version>` instead of `development`, and give only that target or
+  registry. The run finds the tag on its own commit and leaves it.
+- If the version is published but its tag is missing, choose **Re-run failed jobs** on the run: only
+  the job *Tag the published version* runs again. When that cannot help, tag the commit the run was
+  started on by hand:
+
+  ```sh
+  git tag -a code-vX.Y.Z -m "VS Code extension X.Y.Z" <commit>
+  git push origin refs/tags/code-vX.Y.Z
+  ```
 - The extension version comes from `package.json`. The Marketplace accepts only
   `major.minor.patch`, never the same version twice, and by convention an odd minor for
   pre-releases and an even minor for releases.

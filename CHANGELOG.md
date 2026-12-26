@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   launcher binaries and of the tools archives, and that each of them, the Claude Desktop bundle and
   the tools package verify their build provenance, and their SBOM where they have one. The index
   lists it.
+- **A release tag for the VS Code extension** (`fixes #355`): the *Publish VS Code extension* workflow
+  tags the commit a version was published from `code-v<version>`, and refuses a version that is
+  already tagged on another commit before it publishes anything, so all packages of a version come from
+  the same source. A target or a registry is added to a published version by starting the run on its
+  tag. 1.0.0, 1.2.0 and 1.4.0 have their tags already.
 
 ### Changed
 - **The specification text is searched by key words, best clauses first** (`refs #357`):
