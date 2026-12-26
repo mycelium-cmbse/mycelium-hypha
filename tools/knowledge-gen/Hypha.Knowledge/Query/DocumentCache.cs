@@ -11,6 +11,7 @@ namespace Hypha.Knowledge.Query
     using System.Text.Json.Serialization.Metadata;
 
     using Hypha.Knowledge.Lookup;
+    using Hypha.Knowledge.TextSearch;
 
     /// <summary>
     /// Generated documents read once and kept, keyed by path, until the file on disk changes.
@@ -80,7 +81,7 @@ namespace Hypha.Knowledge.Query
             }
 
             // Two callers can read the same file at the same time; both get the document held first, since
-            // what is derived from a document is kept with its instance (SpecificationIndexCache).
+            // what is derived from a document is kept with its instance (TextIndexCache).
             var kept = this.entries.AddOrUpdate(
                 file.FullName,
                 _ => new Entry(stamp, document),

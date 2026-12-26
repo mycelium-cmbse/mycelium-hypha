@@ -3,6 +3,8 @@
 
 namespace Hypha.Knowledge.Query
 {
+    using Hypha.Knowledge.TextSearch;
+
     /// <summary>Takes from a clause the text that shows best why a search found it.</summary>
     /// <remarks>Implementations must be safe to call from several threads at once.</remarks>
     public interface ISpecificationExcerpter
@@ -14,6 +16,6 @@ namespace Hypha.Knowledge.Query
         /// <exception cref="System.ArgumentNullException">
         /// <paramref name="text"/> or <paramref name="query"/> is <c>null</c>.
         /// </exception>
-        string Of(string text, SpecificationSearchQuery query);
+        string Of(string text, TextQuery query);
     }
 }

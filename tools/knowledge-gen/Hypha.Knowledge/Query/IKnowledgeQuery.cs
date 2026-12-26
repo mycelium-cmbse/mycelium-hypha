@@ -504,5 +504,34 @@ namespace Hypha.Knowledge.Query
         /// The release is not installed, has no default, or a specification index or page is invalid.
         /// </exception>
         QueryResult<SpecificationSearchAnswer> SearchSpecification(string text, string? document = null, int limit = 20, string? tag = null);
+
+        /// <summary>
+        /// Searches the text of the example models the release ships, their comments and upstream paths
+        /// included, for words and exact phrases, ignoring case and line breaks.
+        /// </summary>
+        /// <remarks>It finds words, not constructs: the models are not parsed.</remarks>
+        /// <param name="text">
+        /// The words to look for, of which a model need not hold all, and exact phrases in double quotes, of
+        /// which it does, as whole words and operators. A keyword that is a common word too, such as
+        /// <c>if</c>, is searched only between double quotes, or when there is nothing else.
+        /// </param>
+        /// <param name="language">Only models of this language, <c>kerml</c> or <c>sysml</c> whatever its case, or <c>null</c> for both.</param>
+        /// <param name="limit">The most models returned, from 1 to <see cref="KnowledgeQuery.MaxSearchHits"/>.</param>
+        /// <param name="tag">The release, or <c>null</c> for the default.</param>
+        /// <returns>
+        /// The best models first, each with what it holds, the line where the most of it stands together and
+        /// the lines from there, how many models were found, the words no model holds and those not searched
+        /// on; no hits when nothing is found. A tie is in the order of the language, then the page name.
+        /// Grounded as <see cref="Provenance.Derived"/>, since the ranking is this library's.
+        /// <see cref="QueryResult{T}.Unavailable"/> when the release has no index of its examples.
+        /// </returns>
+        /// <exception cref="System.ArgumentException">
+        /// <paramref name="text"/> is <c>null</c>, empty or white space, <paramref name="language"/> is not a
+        /// language, or <paramref name="limit"/> is out of range.
+        /// </exception>
+        /// <exception cref="Lookup.KnowledgeLookupException">
+        /// The release is not installed, has no default, or its examples index or a page is invalid.
+        /// </exception>
+        QueryResult<ExampleSearchAnswer> SearchExamples(string text, string? language = null, int limit = 10, string? tag = null);
     }
 }

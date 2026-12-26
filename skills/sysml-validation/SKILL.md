@@ -99,6 +99,12 @@ with `kind: "examples"` finds one by its model's name, such as `Camera`. Quote a
 what the lookup returned, and name it with its upstream `source` path as evidence; never quote one
 from memory.
 
+To find an example by what it says, call `hypha_search_examples` with the keywords and operators in
+question as `text`, such as transition accept or :>>. Put a phrase, or a keyword that is a common word
+such as if, in double quotes. Each hit says at which line of the page it matches: read on from there with
+`hypha_lookup` and its `startLine`. The search finds words and does not parse the models, so read the
+lines before relying on them.
+
 ## Large inputs
 
 For a whole model, check each declaration in turn, but ask each question once: look up a keyword, a

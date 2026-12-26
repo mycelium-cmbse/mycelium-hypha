@@ -6,11 +6,12 @@ namespace Hypha.Knowledge.Tests
     using System.Linq;
 
     using Hypha.Knowledge.Query;
+    using Hypha.Knowledge.TextSearch;
 
     [TestFixture]
-    public class SpecificationTokenizerTests
+    public class TextTokenizerTests
     {
-        private readonly SpecificationTokenizer tokenizer = new();
+        private readonly TextTokenizer tokenizer = new();
 
         [TestCase("The Feature, and a TYPE!", "feature type", Description = "case, punctuation and common words")]
         [TestCase("usages properties classes boxes analyses matches", "usage property class box analysis match")]

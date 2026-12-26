@@ -74,7 +74,8 @@ namespace Hypha.Mcp.Tools
         [Description(
             "Searches a release's metaclasses, standard-library declarations, specification clauses and worked "
             + "examples by name, qualified name, clause number, title or an example's upstream path, closest match first. Each hit has a hypha:// address that "
-            + "hypha_resolve reads. To find what the specification text says about something, use hypha_search_spec.")]
+            + "hypha_resolve reads. To find what the specification text says about something, use hypha_search_spec; to find example models by their "
+            + "content, hypha_search_examples.")]
         public string Search(
             [Description("The text to look for: a name, qualified name, clause number or title.")] string text,
             [Description($"Only hits of this kind: {HyphaAddress.Metamodel}, {HyphaAddress.ModelLibrary}, {HyphaAddress.Kerml}, {HyphaAddress.Sysml}, {HyphaAddress.Transformation} (searched only when named) or {HyphaAddress.Examples}.")] string? kind = null,

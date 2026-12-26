@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **The example models can be searched by what they say** (`refs #360`): the new tool
+  `hypha_search_examples` and `hypha query search-examples` find the example models a release ships by the
+  words of their text, comments and upstream path, best first, so that a model can be written after one
+  that shows the same thing. Operators such as `:>>` are searched like words, double quotes make an exact
+  phrase of whole words, and `kerml` or `sysml` limits the search to one language. Each hit has its
+  upstream source, the line of the page where it matches and the lines from there, copied as they are;
+  `hypha_lookup` reads on from that line. It works on installed releases without generating them again,
+  and finds text: it does not parse the models.
 - **The security and deployment profile of VS Code extension 1.4.0** (`fixes #349`):
   `docs/security-profile/vscode-1.4.0.md` describes extension 1.4.0 with tools 2.2.0 and plugin
   3.2.0: the hashes of its packages, the same on the Visual Studio Marketplace and Open VSX, of the

@@ -33,6 +33,7 @@ namespace Hypha.Mcp.Tests
             "hypha_spec",
             "hypha_search",
             "hypha_search_spec",
+            "hypha_search_examples",
             "hypha_resolve",
             "hypha_lookup",
             "hypha_diff",

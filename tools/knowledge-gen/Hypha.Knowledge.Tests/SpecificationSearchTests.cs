@@ -299,7 +299,7 @@ namespace Hypha.Knowledge.Tests
             var documents = new DocumentCache();
             var reader = new ConcurrencyReader(new SpecificationReader(documents));
             var query = new KnowledgeQuery(
-                this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), new MetamodelDiffer(), new CrossReferenceDiffer());
+                this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), QueryFixture.ExamplesThrough(documents), new MetamodelDiffer(), new CrossReferenceDiffer());
 
             var result = query.SearchSpecification("needle", document: "sysml2", limit: KnowledgeQuery.MaxSearchHits);
 
@@ -330,7 +330,7 @@ namespace Hypha.Knowledge.Tests
             var documents = new DocumentCache();
             var reader = new CountingReader(new SpecificationReader(documents));
             var query = new KnowledgeQuery(
-                this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), new MetamodelDiffer(), new CrossReferenceDiffer());
+                this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), QueryFixture.ExamplesThrough(documents), new MetamodelDiffer(), new CrossReferenceDiffer());
 
             var result = query.SearchSpecification("needle", document: "sysml2", limit: KnowledgeQuery.MaxSearchHits);
 
@@ -530,7 +530,7 @@ namespace Hypha.Knowledge.Tests
 
             return (
                 new KnowledgeQuery(
-                    this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), new MetamodelDiffer(), new CrossReferenceDiffer()),
+                    this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), QueryFixture.ExamplesThrough(documents), new MetamodelDiffer(), new CrossReferenceDiffer()),
                 reader);
         }
 

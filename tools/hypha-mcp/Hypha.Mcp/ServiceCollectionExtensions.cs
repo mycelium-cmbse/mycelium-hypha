@@ -58,6 +58,7 @@ namespace Hypha.Mcp
                 .WithTools<MetamodelTools>()
                 .WithTools<SyntaxTools>()
                 .WithTools<SpecificationTools>()
+                .WithTools<ExampleTools>()
                 .WithTools<LookupTools>()
                 .WithTools<ApiTools>()
                 .WithTools<ReleaseChangeTools>()

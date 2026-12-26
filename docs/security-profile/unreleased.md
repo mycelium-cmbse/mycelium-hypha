@@ -75,7 +75,7 @@ The extension folders are **Not verified**: they are VS Code's defaults, and cha
 
 ## 4. Capabilities and side effects
 
-**Tools** (17). The columns *Read-only*, *Destructive* and *Open world* are the MCP annotations the server declares for each tool (`readOnlyHint`, `destructiveHint`, `openWorldHint`); a client may use them to decide what to confirm. **Verified (code).**
+**Tools** (18). The columns *Read-only*, *Destructive* and *Open world* are the MCP annotations the server declares for each tool (`readOnlyHint`, `destructiveHint`, `openWorldHint`); a client may use them to decide what to confirm. **Verified (code).**
 
 | Tool | Read-only | Destructive | Open world | Reads | Changes state | Network |
 |---|---|---|---|---|---|---|
@@ -84,7 +84,7 @@ The extension folders are **Not verified**: they are VS Code's defaults, and cha
 | `hypha_install_release` | no | no | yes | | writes a release into `HYPHA_HOME`; runs `uv` for the specification text | GitHub, and OMG for an API version |
 | `hypha_use_release` | no | no | no | | changes the default release in the manifest | no |
 | `hypha_remove_release` | no | yes | no | | **deletes** an installed release's files | no |
-| `hypha_metaclass`, `hypha_feature`, `hypha_typed_by`, `hypha_package`, `hypha_syntax`, `hypha_spec`, `hypha_search`, `hypha_search_spec`, `hypha_resolve`, `hypha_lookup`, `hypha_diff`, `hypha_api` | yes | no | no | installed knowledge | no (but see the start, below) | no |
+| `hypha_metaclass`, `hypha_feature`, `hypha_typed_by`, `hypha_package`, `hypha_syntax`, `hypha_spec`, `hypha_search`, `hypha_search_spec`, `hypha_search_examples`, `hypha_resolve`, `hypha_lookup`, `hypha_diff`, `hypha_api` | yes | no | no | installed knowledge | no (but see the start, below) | no |
 
 - **The server writes on start, once:** when `hypha serve` starts on a `HYPHA_HOME` that has no release installed and no earlier copy recorded, it looks for releases that earlier client versions installed in their own folders (section 5). If it finds some, it copies them in, beside answering the client, under the release lock, and records that in the marker file `.migrated-from-clients`, so it never copies again. If it finds none, it writes nothing. This happens whatever the client asks first, so `HYPHA_HOME` can change even when only read-only tools are used. **Verified (code)**: `Program.cs` starts `IKnowledgeMigration.MigrateOnceAsync` for every verb, `serve` included.
 - **Prompts** (5): `overview`, `explain_metaclass`, `cite_specification`, `validate_notation`, `api_lookup`. They return text that names tools to call; they do nothing themselves.

@@ -351,6 +351,22 @@ namespace Hypha.Tools.Commands
                     question.Tag)),
                 words, phrase, specification, clauses);
 
+            var shown = Required("--text", "The words to look for in the models, best models first; an exact phrase stands in double quotes.");
+            var exact = Flag("--phrase", "Look for the whole text as one exact phrase, without having to quote it for the shell.");
+            var language = Optional("--language", "Only models of this language: kerml or sysml.");
+            var models = new Option<int>("--limit")
+            {
+                Description = $"The most models returned, from 1 to {KnowledgeQuery.MaxSearchHits}.",
+                DefaultValueFactory = _ => 10,
+            };
+            this.Verb(this, "search-examples", "Search the text of the example models a release ships. For many searches, use hypha serve, which keeps the index in memory.", Release,
+                question => Node(question.Knowledge.SearchExamples(
+                    question.Get(exact) ? Phrase(question.Get(shown)!) : question.Get(shown)!,
+                    question.Get(language),
+                    question.Get(models),
+                    question.Tag)),
+                shown, exact, language, models);
+
             var address = Required("--address", "The address, such as hypha://2026-05/metamodel/PartUsage.");
             this.Verb(this, "resolve", "The generated page a hypha:// address names", null,
                 question => Node(question.Knowledge.Resolve(HyphaAddress.Parse(question.Get(address)!))),

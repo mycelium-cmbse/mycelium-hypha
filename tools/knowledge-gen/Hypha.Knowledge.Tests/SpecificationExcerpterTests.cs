@@ -6,13 +6,14 @@ namespace Hypha.Knowledge.Tests
     using System.Linq;
 
     using Hypha.Knowledge.Query;
+    using Hypha.Knowledge.TextSearch;
 
     [TestFixture]
     public class SpecificationExcerpterTests
     {
         private static readonly string Filler = string.Join(' ', Enumerable.Repeat("filler", 80));
 
-        private readonly SpecificationTokenizer tokenizer = new();
+        private readonly TextTokenizer tokenizer = new();
 
         [Test]
         public void A_short_text_is_given_whole()
@@ -60,12 +61,12 @@ namespace Hypha.Knowledge.Tests
             Assert.Multiple(() =>
             {
                 Assert.That(() => new SpecificationExcerpter(null!), Throws.ArgumentNullException);
-                Assert.That(() => excerpter.Of(null!, new SpecificationSearchQuery([], [], [])), Throws.ArgumentNullException);
+                Assert.That(() => excerpter.Of(null!, new TextQuery([], [], [])), Throws.ArgumentNullException);
                 Assert.That(() => excerpter.Of("text", null!), Throws.ArgumentNullException);
             });
         }
 
         private string Excerpt(string text, string asked) =>
-            new SpecificationExcerpter(this.tokenizer).Of(text, new SpecificationQueryParser(this.tokenizer).Parse(asked));
+            new SpecificationExcerpter(this.tokenizer).Of(text, new TextQueryParser(this.tokenizer).Parse(asked));
     }
 }

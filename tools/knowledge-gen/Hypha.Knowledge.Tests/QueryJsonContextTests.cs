@@ -108,6 +108,27 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public void An_example_search_is_written_with_its_hits_and_where_each_starts()
+        {
+            var node = Serialize(this.fixture.Query.SearchExamples("vehicle wibble with"));
+            var first = node["value"]!["hits"]![0]!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That((string?)first["address"]!["uri"], Is.EqualTo($"hypha://{QueryFixture.Tag}/examples/sysml-src-examples-vehicle-example-vehicle"));
+                Assert.That((string?)first["name"], Is.EqualTo("Vehicle"));
+                Assert.That((string?)first["language"], Is.EqualTo("SysML"));
+                Assert.That((string?)first["source"], Is.EqualTo("sysml/src/examples/Vehicle Example/Vehicle.sysml"));
+                Assert.That((string?)first["matched"]![0], Is.EqualTo("vehicle"));
+                Assert.That((int?)first["line"], Is.EqualTo(2));
+                Assert.That((string?)first["excerpt"], Is.EqualTo("part vehicle;"));
+                Assert.That((int?)node["value"]!["total"], Is.EqualTo(1));
+                Assert.That((string?)node["value"]!["unmatched"]![0], Is.EqualTo("wibble"));
+                Assert.That((string?)node["value"]!["ignored"]![0], Is.EqualTo("with"));
+            });
+        }
+
+        [Test]
         public void The_readable_context_writes_operators_as_they_are()
         {
             var result = new QueryResult<IReadOnlyList<string>>([":>>", "=>"], new Grounding("DERIVED", QueryFixture.Tag, "knowledge/x.json"));

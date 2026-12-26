@@ -126,6 +126,9 @@ namespace Hypha.Tools.Tests
             yield return Case("query search-specification --text X", mock => mock.SearchSpecification("X", null, 20, null));
             yield return Case("query search-specification --text X --document kerml --limit 5 -t T", mock => mock.SearchSpecification("X", "kerml", 5, "T"));
             yield return Case("query search-specification --text X --phrase", mock => mock.SearchSpecification("\"X\"", null, 20, null));
+            yield return Case("query search-examples --text X", mock => mock.SearchExamples("X", null, 10, null));
+            yield return Case("query search-examples --text X --language sysml --limit 5 -t T", mock => mock.SearchExamples("X", "sysml", 5, "T"));
+            yield return Case("query search-examples --text X --phrase", mock => mock.SearchExamples("\"X\"", null, 10, null));
             yield return Case("query resolve --address hypha://T/metamodel/N", mock => mock.Resolve(new HyphaAddress("T", "metamodel", "N")));
         }
 
