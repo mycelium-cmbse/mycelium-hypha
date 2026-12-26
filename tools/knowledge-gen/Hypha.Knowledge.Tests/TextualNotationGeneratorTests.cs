@@ -95,6 +95,19 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public async Task The_example_index_is_written_after_the_pages_it_names()
+        {
+            // A search keeps what it read of the pages until the index changes, so new pages under an old
+            // index would never be read again.
+            var result = await this.Generator().GenerateAsync(Tag);
+            var written = result.Written.Select(file => file.Name).ToList();
+
+            Assert.That(
+                written.IndexOf(ExampleDocument.FileName),
+                Is.GreaterThan(written.IndexOf(Camera + ".md")).And.GreaterThan(written.IndexOf(Vehicle + ".md")));
+        }
+
+        [Test]
         public async Task Every_indexed_example_points_at_a_written_page_whose_front_matter_agrees()
         {
             await this.Generator().GenerateAsync(Tag);

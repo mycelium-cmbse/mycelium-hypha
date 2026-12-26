@@ -50,7 +50,7 @@ namespace Hypha.Mcp.Tools
             [Description("What to look up: metamodel, model-library or examples.")] KnowledgeKind kind,
             [Description(
                 "The element's name, such as PartUsage, the declaration's qualified name, such as ISQBase::mass, or the "
-                + "example's page name (the file name hypha_syntax cross-reference gives, without .md) or model name.")]
+                + "example's page name (as hypha_search_examples gives it, or the file name of hypha_syntax cross-reference without .md) or model name.")]
             string name,
             [Description("The first line to return, 1-based. The start of the page (for a declaration, its declaration) when omitted.")] int? startLine = null,
             [Description("How many lines one page holds, at most 2000.")] int maxLines = LookupRequest.DefaultMaxLines,

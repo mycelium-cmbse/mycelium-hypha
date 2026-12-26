@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Starion Group S.A.
 // SPDX-License-Identifier: Apache-2.0
 
-namespace Hypha.Knowledge.Query
+namespace Hypha.Knowledge.TextSearch
 {
     using System;
     using System.Collections.Frozen;
@@ -12,15 +12,15 @@ namespace Hypha.Knowledge.Query
     /// <summary>
     /// Cuts text into words, ignoring case and common words, bringing plurals to their singular, and
     /// splitting camelCase names into their parts beside the whole name. The operators of the textual
-    /// notation that tell clauses apart, such as <c>:&gt;&gt;</c>, are words too.
+    /// notation that tell texts apart, such as <c>:&gt;&gt;</c>, are words too.
     /// </summary>
     /// <remarks>
     /// Rules, not a dictionary or a stemmer: <c>redefined</c> and <c>redefinition</c> stay two terms. The
     /// same text always gives the same words.
     /// </remarks>
-    public sealed partial class SpecificationTokenizer : ISpecificationTokenizer
+    public sealed partial class TextTokenizer : ITextTokenizer
     {
-        /// <summary>Words too common to tell one clause from another.</summary>
+        /// <summary>Words too common to tell one text from another.</summary>
         private static readonly FrozenSet<string> Ignored = FrozenSet.Create(
             StringComparer.Ordinal,
             "a", "an", "and", "any", "are", "as", "at", "be", "been", "being", "but", "by", "can", "do", "does", "each", "for",
@@ -53,11 +53,11 @@ namespace Hypha.Knowledge.Query
         /// <c>the</c> and punctuation are left out.
         /// </returns>
         /// <exception cref="ArgumentNullException"><paramref name="text"/> is <c>null</c>.</exception>
-        public IReadOnlyList<SpecificationWord> Words(string text)
+        public IReadOnlyList<TextWord> Words(string text)
         {
             ArgumentNullException.ThrowIfNull(text);
 
-            var words = new List<SpecificationWord>();
+            var words = new List<TextWord>();
 
             foreach (Match match in Word().Matches(text))
             {
@@ -66,7 +66,7 @@ namespace Hypha.Knowledge.Query
                     continue;
                 }
 
-                words.Add(new SpecificationWord(match.Value, match.Index, IsCamelCase(match.Value) ? WithParts(whole, match.Value) : [whole]));
+                words.Add(new TextWord(match.Value, match.Index, IsCamelCase(match.Value) ? WithParts(whole, match.Value) : [whole]));
             }
 
             return words;
@@ -83,7 +83,7 @@ namespace Hypha.Knowledge.Query
             return string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         }
 
-        /// <summary>Whether a word has a capital after its first letter, as few of a specification's words do.</summary>
+        /// <summary>Whether a word has a capital after its first letter, as few words of prose do.</summary>
         /// <param name="word">The word.</param>
         /// <returns>Whether it can have parts.</returns>
         private static bool IsCamelCase(string word) =>

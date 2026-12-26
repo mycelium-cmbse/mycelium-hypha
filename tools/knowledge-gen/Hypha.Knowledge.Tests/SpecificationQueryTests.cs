@@ -12,6 +12,7 @@ namespace Hypha.Knowledge.Tests
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Lookup;
     using Hypha.Knowledge.Query;
+    using Hypha.Knowledge.TextSearch;
 
     // Specification text, search, hypha:// addresses and the release inventory.
     [TestFixture]
@@ -95,7 +96,7 @@ namespace Hypha.Knowledge.Tests
             }
 
             using var document = JsonDocument.Parse(File.ReadAllText(keywords.FullName));
-            var tokenizer = new SpecificationTokenizer();
+            var tokenizer = new TextTokenizer();
             var leftOut = document.RootElement.GetProperty("grammars").EnumerateObject()
                 .SelectMany(grammar => grammar.Value.GetProperty("entries").EnumerateObject())
                 .Where(entry => entry.Value.GetProperty("kind").GetString() == "operator" && entry.Name.Length > 1)

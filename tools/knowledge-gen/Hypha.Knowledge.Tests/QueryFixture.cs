@@ -17,6 +17,7 @@ namespace Hypha.Knowledge.Tests
     using Hypha.Knowledge.ModelLibrary;
     using Hypha.Knowledge.Query;
     using Hypha.Knowledge.Releases;
+    using Hypha.Knowledge.TextSearch;
     using Hypha.Knowledge.TextualNotation;
 
     // A scratch knowledge folder with one release and one API version installed. The metamodel is the
@@ -38,7 +39,7 @@ namespace Hypha.Knowledge.Tests
             // One cache for both queries, as AddHyphaKnowledge registers them.
             this.Documents = new DocumentCache();
             var specifications = new SpecificationReader(this.Documents);
-            this.Query = new KnowledgeQuery(this.Layout, this.ApiLayout, this.Documents, specifications, SearchThrough(specifications), new MetamodelDiffer(), new CrossReferenceDiffer());
+            this.Query = new KnowledgeQuery(this.Layout, this.ApiLayout, this.Documents, specifications, SearchThrough(specifications), ExamplesThrough(this.Documents), new MetamodelDiffer(), new CrossReferenceDiffer());
             this.Api = new ApiQuery(this.ApiLayout, this.Layout, this.Documents, specifications);
 
             KnowledgeLookupTests.Install(this.Layout, Tag);
@@ -108,19 +109,33 @@ namespace Hypha.Knowledge.Tests
             var specifications = new SpecificationReader(documents);
 
             return new KnowledgeQuery(
-                layout, apiLayout, documents, specifications, SearchThrough(specifications), new MetamodelDiffer(), new CrossReferenceDiffer());
+                layout, apiLayout, documents, specifications, SearchThrough(specifications), ExamplesThrough(documents), new MetamodelDiffer(), new CrossReferenceDiffer());
         }
 
         // The specification search as AddHyphaKnowledge composes it, reading the clauses through a reader.
         public static SpecificationSearch SearchThrough(ISpecificationReader reader)
         {
-            var tokenizer = new SpecificationTokenizer();
+            var tokenizer = new TextTokenizer();
 
             return new SpecificationSearch(
-                new SpecificationQueryParser(tokenizer),
-                new SpecificationIndexCache(new SpecificationIndexBuilder(reader, tokenizer)),
-                new SpecificationRanker(),
+                new TextQueryParser(tokenizer),
+                new SpecificationIndexBuilder(reader, new TextIndexBuilder(tokenizer)),
+                new TextIndexCache(),
+                new TextRanker(new PhraseFinder()),
                 new SpecificationExcerpter(tokenizer));
+        }
+
+        // The example search as AddHyphaKnowledge composes it, reading the pages through a cache.
+        public static ExampleSearch ExamplesThrough(IDocumentCache documents)
+        {
+            var tokenizer = new TextTokenizer();
+
+            return new ExampleSearch(
+                new TextQueryParser(tokenizer),
+                new ExampleIndexBuilder(new ExampleReader(documents), new TextIndexBuilder(tokenizer)),
+                new TextIndexCache(),
+                new TextRanker(new PhraseFinder()),
+                new ExampleExcerpter(tokenizer, new PhraseFinder()));
         }
 
         public static ApiQuery NewApi(IApiLayout apiLayout, IKnowledgeLayout layout)

@@ -7,6 +7,8 @@ namespace Hypha.Knowledge.Query
     using System.Collections.Generic;
     using System.Linq;
 
+    using Hypha.Knowledge.TextSearch;
+
     /// <summary>
     /// Takes the text around the first phrase looked for or, without one, the stretch of text that holds the
     /// most of the words.
@@ -23,12 +25,12 @@ namespace Hypha.Knowledge.Query
         private const int Before = 40;
 
         /// <summary>Cuts the text into words.</summary>
-        private readonly ISpecificationTokenizer tokenizer;
+        private readonly ITextTokenizer tokenizer;
 
         /// <summary>Initializes a new instance of the <see cref="SpecificationExcerpter"/> class.</summary>
         /// <param name="tokenizer">Cuts the text into words.</param>
         /// <exception cref="ArgumentNullException"><paramref name="tokenizer"/> is <c>null</c>.</exception>
-        public SpecificationExcerpter(ISpecificationTokenizer tokenizer)
+        public SpecificationExcerpter(ITextTokenizer tokenizer)
         {
             ArgumentNullException.ThrowIfNull(tokenizer);
 
@@ -42,7 +44,7 @@ namespace Hypha.Knowledge.Query
         /// <exception cref="ArgumentNullException">
         /// <paramref name="text"/> or <paramref name="query"/> is <c>null</c>.
         /// </exception>
-        public string Of(string text, SpecificationSearchQuery query)
+        public string Of(string text, TextQuery query)
         {
             ArgumentNullException.ThrowIfNull(text);
             ArgumentNullException.ThrowIfNull(query);
@@ -76,7 +78,7 @@ namespace Hypha.Knowledge.Query
         /// <param name="text">The text.</param>
         /// <param name="words">The words looked for.</param>
         /// <returns>The start of the first such stretch; the start of the text when it holds none.</returns>
-        private int Densest(string text, IReadOnlyList<SpecificationWord> words)
+        private int Densest(string text, IReadOnlyList<TextWord> words)
         {
             var wanted = words.SelectMany(word => word.Terms).ToHashSet(StringComparer.Ordinal);
             var found = this.tokenizer.Words(text).Where(word => word.Terms.Any(wanted.Contains)).ToList();

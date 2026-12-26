@@ -6,6 +6,7 @@ namespace Hypha.Knowledge.Tests
     using System.Linq;
 
     using Hypha.Knowledge.Query;
+    using Hypha.Knowledge.TextSearch;
 
     [TestFixture]
     public class SpecificationIndexBuilderTests
@@ -32,12 +33,12 @@ namespace Hypha.Knowledge.Tests
             Assert.Multiple(() =>
             {
                 Assert.That(index.Release, Is.EqualTo(QueryFixture.Tag));
-                Assert.That(index.Document, Is.EqualTo("sysml2"));
-                Assert.That(index.Clauses.Select(clause => clause.Number), Is.EqualTo(new[] { "1", "8.3.6.3" }));
-                Assert.That(index.Clauses[1].Title, Is.EqualTo("PartUsage"));
-                Assert.That(index.Clauses[1].Text, Is.EqualTo("# 8.3.6.3 The text of clause 8.3.6.3 of SysML."));
-                Assert.That(index.Postings["clause"], Is.EqualTo(new[] { new SpecificationPosting(0, 1), new SpecificationPosting(1, 1) }));
-                Assert.That(index.Postings["8.3.6.3"], Is.EqualTo(new[] { new SpecificationPosting(1, 2) }));
+                Assert.That(index.Name, Is.EqualTo("sysml2"));
+                Assert.That(index.Entries.Select(clause => clause.Key), Is.EqualTo(new[] { "1", "8.3.6.3" }));
+                Assert.That(index.Entries[1].Title, Is.EqualTo("PartUsage"));
+                Assert.That(index.Entries[1].Text, Is.EqualTo("# 8.3.6.3 The text of clause 8.3.6.3 of SysML."));
+                Assert.That(index.Postings["clause"], Is.EqualTo(new[] { new TextPosting(0, 1), new TextPosting(1, 1) }));
+                Assert.That(index.Postings["8.3.6.3"], Is.EqualTo(new[] { new TextPosting(1, 2) }));
             });
         }
 
@@ -48,31 +49,31 @@ namespace Hypha.Knowledge.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(index.Postings["usage"], Is.EqualTo(new[] { new SpecificationPosting(1, 3) }));
+                Assert.That(index.Postings["usage"], Is.EqualTo(new[] { new TextPosting(1, 3) }));
                 Assert.That(
-                    index.Clauses[1].Length,
-                    Is.EqualTo(index.Postings.Values.SelectMany(posting => posting).Where(posting => posting.Clause == 1).Sum(posting => posting.Count)));
+                    index.Entries[1].Length,
+                    Is.EqualTo(index.Postings.Values.SelectMany(posting => posting).Where(posting => posting.Entry == 1).Sum(posting => posting.Count)));
             });
         }
 
         [Test]
         public void A_builder_needs_its_collaborators_and_a_source()
         {
-            var tokenizer = new SpecificationTokenizer();
+            var builder = new TextIndexBuilder(new TextTokenizer());
 
             Assert.Multiple(() =>
             {
-                Assert.That(() => new SpecificationIndexBuilder(null!, tokenizer), Throws.ArgumentNullException);
+                Assert.That(() => new SpecificationIndexBuilder(null!, builder), Throws.ArgumentNullException);
                 Assert.That(() => new SpecificationIndexBuilder(this.reader, null!), Throws.ArgumentNullException);
-                Assert.That(() => new SpecificationIndexBuilder(this.reader, tokenizer).Build(null!), Throws.ArgumentNullException);
+                Assert.That(() => new SpecificationIndexBuilder(this.reader, builder).Build(null!), Throws.ArgumentNullException);
             });
         }
 
-        private SpecificationTextIndex Build()
+        private TextIndex Build()
         {
             var catalog = this.fixture.Layout.SpecificationCatalog(QueryFixture.Tag, "sysml2");
 
-            return new SpecificationIndexBuilder(this.reader, new SpecificationTokenizer()).Build(new SpecificationSource(
+            return new SpecificationIndexBuilder(this.reader, new TextIndexBuilder(new TextTokenizer())).Build(new SpecificationSource(
                 catalog, this.reader.ReadIndex(catalog, "regenerate")!, "sysml2", QueryFixture.Tag, "regenerate"));
         }
     }

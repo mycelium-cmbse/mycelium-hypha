@@ -61,6 +61,9 @@ namespace Hypha.Mcp
             - hypha_search_spec: find the specification clauses that treat a subject, by key words, best
               first; double quotes make an exact phrase. A hit may hold only some of the words. Read a
               clause with hypha_spec before quoting it; an excerpt is not a quotation.
+            - hypha_search_examples: find the example models the release ships that show a subject or a
+              construct, by key words, notation such as :>> included, best first; double quotes make an exact
+              phrase. Each hit has the line to read on from with hypha_lookup.
             - hypha_resolve: the generated page a hypha:// address names.
             - hypha_lookup: an element page, a model-library declaration or a worked example model the
               release ships, a page at a time.
@@ -80,6 +83,9 @@ namespace Hypha.Mcp
               (hypha_metaclass). Give each problem with where it is, the rule it breaks, why, and a fix.
               This reasons from the grammar and the metamodel, not the reference parser: say so when only
               the parser could rule.
+            - Before writing a model, or when asked how something is written, find an example of it with
+              hypha_search_examples and follow its notation, then check the result as above. Name the
+              example's source. An example shows one way to write it, not a rule of the language.
             - When the specification text is unavailable, do not just refuse: name the governing clause from
               hypha_syntax 'cross-reference', say it is a reference and not a quotation, and offer to
               install the release again with hypha_install_release, which adds the text. Never invent or

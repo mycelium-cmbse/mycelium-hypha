@@ -8,13 +8,14 @@ namespace Hypha.Knowledge.Tests
     using System.Linq;
 
     using Hypha.Knowledge.Query;
+    using Hypha.Knowledge.TextSearch;
 
     [TestFixture]
-    public class SpecificationRankerTests
+    public class TextRankerTests
     {
-        private readonly SpecificationTokenizer tokenizer = new();
+        private readonly TextTokenizer tokenizer = new();
 
-        private readonly SpecificationRanker ranker = new();
+        private readonly TextRanker ranker = new(new PhraseFinder());
 
         [Test]
         public void A_clause_that_says_a_word_more_often_ranks_higher()
@@ -47,9 +48,9 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
-        public void A_tie_is_in_the_order_of_the_specifications_then_of_the_clause_numbers()
+        public void A_tie_is_in_the_order_of_the_indexes_then_of_their_entries()
         {
-            var kerml = this.Index("kerml", ("10.1", "needle"), ("9.10", "needle"), ("9.2", "needle"));
+            var kerml = this.Index("kerml", ("9.2", "needle"), ("9.10", "needle"), ("10.1", "needle"));
             var sysml = this.Index("sysml2", ("1", "needle"));
 
             Assert.Multiple(() =>
@@ -78,16 +79,54 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public void A_phrase_is_looked_for_as_whole_words_when_asked_to()
+        {
+            var index = this.Index("models", ("1", "force a :>> b"), ("2", "for a :> b"));
+            var parser = new TextQueryParser(this.tokenizer);
+
+            string[] Rank(string text, PhraseMatch phrases) =>
+                [.. this.ranker.Rank([index], parser.Parse(text), phrases, inTitles: false).Entries.Select(found => found.Entry.Key).Order(StringComparer.Ordinal)];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(Rank("\"for\"", PhraseMatch.Anywhere), Is.EqualTo(new[] { "1", "2" }));
+                Assert.That(Rank("\"for\"", PhraseMatch.WholeWords), Is.EqualTo(new[] { "2" }));
+                Assert.That(Rank("\":>\"", PhraseMatch.WholeWords), Is.EqualTo(new[] { "2" }));
+            });
+        }
+
+        [Test]
+        public void A_phrase_in_a_title_counts_only_when_titles_are_searched_and_then_as_three()
+        {
+            TextEntry Entry(string key, string title, string text) => new(key, title, text, 10);
+            var index = new TextIndex(
+                "2026-05",
+                "models",
+                [Entry("text", "x", "one two one two"), Entry("title", "one two", "x"), Entry("neither", "x", "x")],
+                new Dictionary<string, IReadOnlyList<TextPosting>>());
+            var query = new TextQueryParser(this.tokenizer).Parse("\"one two\"");
+
+            string[] Rank(bool inTitles) =>
+                [.. this.ranker.Rank([index], query, PhraseMatch.WholeWords, inTitles).Entries.Select(found => found.Entry.Key)];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(Rank(inTitles: false), Is.EqualTo(new[] { "text" }));
+                Assert.That(Rank(inTitles: true), Is.EqualTo(new[] { "title", "text" }));
+            });
+        }
+
+        [Test]
         public void What_a_clause_holds_and_what_none_holds_are_named_as_asked_for()
         {
             var ranking = this.Ranking("Features wibble \"no such phrase\" \"a feature\"", this.Index("kerml", ("1", "a feature")));
 
             Assert.Multiple(() =>
             {
-                Assert.That(ranking.Clauses, Is.Empty, "one of the phrases is in no clause");
+                Assert.That(ranking.Entries, Is.Empty, "one of the phrases is in no clause");
                 Assert.That(ranking.Unmatched, Is.EqualTo(new[] { "no such phrase", "wibble" }));
                 Assert.That(
-                    this.Ranking("Features wibble", this.Index("kerml", ("1", "a feature"))).Clauses.Single().Matched,
+                    this.Ranking("Features wibble", this.Index("kerml", ("1", "a feature"))).Entries.Single().Matched,
                     Is.EqualTo(new[] { "Features" }));
             });
         }
@@ -100,7 +139,7 @@ namespace Hypha.Knowledge.Tests
                 this.Index("kerml", ("1", "FeatureChain"), ("2", "a chain of a feature"), ("3", "a feature")));
 
             Assert.That(
-                ranking.Clauses.Select(found => (found.Clause.Number, found.Matched.Count)),
+                ranking.Entries.Select(found => (found.Entry.Key, found.Matched.Count)),
                 Is.EqualTo(new[] { ("1", 1), ("2", 1) }));
         }
 
@@ -111,7 +150,7 @@ namespace Hypha.Knowledge.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(this.Ranking("FeatureWibble", index).Clauses, Is.Empty);
+                Assert.That(this.Ranking("FeatureWibble", index).Entries, Is.Empty);
                 Assert.That(this.Ranking("FeatureWibble", index).Unmatched, Is.EqualTo(new[] { "FeatureWibble" }));
                 Assert.That(this.Rank("FeatureWibble chain", index), Is.EqualTo(new[] { "kerml 2" }));
             });
@@ -132,31 +171,32 @@ namespace Hypha.Knowledge.Tests
         {
             Assert.Multiple(() =>
             {
-                Assert.That(() => this.ranker.Rank(null!, new SpecificationSearchQuery([], [], [])), Throws.ArgumentNullException);
-                Assert.That(() => this.ranker.Rank([], null!), Throws.ArgumentNullException);
+                Assert.That(() => new TextRanker(null!), Throws.ArgumentNullException);
+                Assert.That(() => this.ranker.Rank(null!, new TextQuery([], [], []), PhraseMatch.Anywhere, inTitles: false), Throws.ArgumentNullException);
+                Assert.That(() => this.ranker.Rank([], null!, PhraseMatch.Anywhere, inTitles: false), Throws.ArgumentNullException);
             });
         }
 
-        private string[] Rank(string text, params SpecificationTextIndex[] indexes) =>
-            [.. this.Ranking(text, indexes).Clauses.Select(found => $"{found.Index.Document} {found.Clause.Number}")];
+        private string[] Rank(string text, params TextIndex[] indexes) =>
+            [.. this.Ranking(text, indexes).Entries.Select(found => $"{found.Index.Name} {found.Entry.Key}")];
 
-        private SpecificationRanking Ranking(string text, params SpecificationTextIndex[] indexes) =>
-            this.ranker.Rank(indexes, new SpecificationQueryParser(this.tokenizer).Parse(text));
+        private TextRanking Ranking(string text, params TextIndex[] indexes) =>
+            this.ranker.Rank(indexes, new TextQueryParser(this.tokenizer).Parse(text), PhraseMatch.Anywhere, inTitles: false);
 
-        private SpecificationTextIndex Index(string document, params (string Number, string Text)[] clauses)
+        private TextIndex Index(string document, params (string Number, string Text)[] clauses)
         {
             var counted = clauses
                 .Select(clause => this.tokenizer.Words(clause.Text).SelectMany(word => word.Terms).CountBy(term => term).ToList())
                 .ToList();
 
-            return new SpecificationTextIndex(
+            return new TextIndex(
                 "2026-05",
                 document,
-                [.. clauses.Select((clause, at) => new SpecificationTextClause(clause.Number, "Title", clause.Text, counted[at].Sum(term => term.Value)))],
+                [.. clauses.Select((clause, at) => new TextEntry(clause.Number, "Title", clause.Text, counted[at].Sum(term => term.Value)))],
                 counted
-                    .SelectMany((terms, at) => terms.Select(term => (term.Key, Posting: new SpecificationPosting(at, term.Value))))
+                    .SelectMany((terms, at) => terms.Select(term => (term.Key, Posting: new TextPosting(at, term.Value))))
                     .GroupBy(entry => entry.Key, entry => entry.Posting, StringComparer.Ordinal)
-                    .ToDictionary(group => group.Key, IReadOnlyList<SpecificationPosting> (group) => [.. group], StringComparer.Ordinal));
+                    .ToDictionary(group => group.Key, IReadOnlyList<TextPosting> (group) => [.. group], StringComparer.Ordinal));
         }
     }
 }

@@ -1,25 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Starion Group S.A.
 // SPDX-License-Identifier: Apache-2.0
 
-namespace Hypha.Knowledge.Query
+namespace Hypha.Knowledge.TextSearch
 {
     using System;
     using System.Linq;
     using System.Text.RegularExpressions;
 
     /// <summary>
-    /// Reads the text a specification search is asked for: what stands between double quotes, straight or
+    /// Reads the text a search is asked for: what stands between double quotes, straight or
     /// curly, is an exact phrase, and the rest is words. A quote that is never closed is ignored.
     /// </summary>
-    public sealed partial class SpecificationQueryParser : ISpecificationQueryParser
+    public sealed partial class TextQueryParser : ITextQueryParser
     {
         /// <summary>Cuts the text into words.</summary>
-        private readonly ISpecificationTokenizer tokenizer;
+        private readonly ITextTokenizer tokenizer;
 
-        /// <summary>Initializes a new instance of the <see cref="SpecificationQueryParser"/> class.</summary>
-        /// <param name="tokenizer">Cuts the text into words, as it does the clauses.</param>
+        /// <summary>Initializes a new instance of the <see cref="TextQueryParser"/> class.</summary>
+        /// <param name="tokenizer">Cuts the text into words, as it does the texts searched.</param>
         /// <exception cref="ArgumentNullException"><paramref name="tokenizer"/> is <c>null</c>.</exception>
-        public SpecificationQueryParser(ISpecificationTokenizer tokenizer)
+        public TextQueryParser(ITextTokenizer tokenizer)
         {
             ArgumentNullException.ThrowIfNull(tokenizer);
 
@@ -35,7 +35,7 @@ namespace Hypha.Knowledge.Query
         /// <exception cref="ArgumentException">
         /// <paramref name="text"/> is <c>null</c>, empty or white space, or holds nothing but double quotes.
         /// </exception>
-        public SpecificationSearchQuery Parse(string text)
+        public TextQuery Parse(string text)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(text);
 
@@ -51,7 +51,7 @@ namespace Hypha.Knowledge.Query
 
             if (words.Count > 0 || phrases.Count > 0)
             {
-                return new SpecificationSearchQuery(
+                return new TextQuery(
                     words,
                     phrases,
                     [.. unquoted.Split(' ', StringSplitOptions.RemoveEmptyEntries)
@@ -60,7 +60,7 @@ namespace Hypha.Knowledge.Query
             }
 
             return unquoted.Length > 0
-                ? new SpecificationSearchQuery([], [unquoted], [])
+                ? new TextQuery([], [unquoted], [])
                 : throw new ArgumentException("There is nothing between the double quotes to look for.", nameof(text));
         }
 

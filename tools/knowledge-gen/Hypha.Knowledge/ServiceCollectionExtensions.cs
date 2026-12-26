@@ -22,6 +22,7 @@ namespace Hypha.Knowledge
     using Hypha.Knowledge.ModelLibrary;
     using Hypha.Knowledge.Query;
     using Hypha.Knowledge.Releases;
+    using Hypha.Knowledge.TextSearch;
     using Hypha.Knowledge.TextualNotation;
     using Hypha.Knowledge.Toolchain;
 
@@ -205,15 +206,23 @@ namespace Hypha.Knowledge
             services.AddSingleton<IDocumentCache, DocumentCache>();
             services.AddSingleton<ISpecificationReader, SpecificationReader>();
 
-            // The search of the specification text: the index cache is what has to be a singleton, so that
-            // a server reads the clause pages once.
-            services.AddSingleton<ISpecificationTokenizer, SpecificationTokenizer>();
-            services.AddSingleton<ISpecificationQueryParser, SpecificationQueryParser>();
+            // What the searches of generated text share: the index cache is what has to be a singleton, so
+            // that a server reads the pages once.
+            services.AddSingleton<ITextTokenizer, TextTokenizer>();
+            services.AddSingleton<ITextQueryParser, TextQueryParser>();
+            services.AddSingleton<ITextIndexBuilder, TextIndexBuilder>();
+            services.AddSingleton<ITextIndexCache, TextIndexCache>();
+            services.AddSingleton<IPhraseFinder, PhraseFinder>();
+            services.AddSingleton<ITextRanker, TextRanker>();
+
             services.AddSingleton<ISpecificationIndexBuilder, SpecificationIndexBuilder>();
-            services.AddSingleton<ISpecificationIndexCache, SpecificationIndexCache>();
-            services.AddSingleton<ISpecificationRanker, SpecificationRanker>();
             services.AddSingleton<ISpecificationExcerpter, SpecificationExcerpter>();
             services.AddSingleton<ISpecificationSearch, SpecificationSearch>();
+
+            services.AddSingleton<IExampleReader, ExampleReader>();
+            services.AddSingleton<IExampleIndexBuilder, ExampleIndexBuilder>();
+            services.AddSingleton<IExampleExcerpter, ExampleExcerpter>();
+            services.AddSingleton<IExampleSearch, ExampleSearch>();
 
             services.AddSingleton<IMetamodelDiffer, MetamodelDiffer>();
             services.AddSingleton<ICrossReferenceDiffer, CrossReferenceDiffer>();

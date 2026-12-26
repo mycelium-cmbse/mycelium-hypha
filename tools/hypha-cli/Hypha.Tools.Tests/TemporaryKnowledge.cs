@@ -11,6 +11,7 @@ namespace Hypha.Tools.Tests
     using Hypha.Knowledge.Layout;
     using Hypha.Knowledge.Query;
     using Hypha.Knowledge.Releases;
+    using Hypha.Knowledge.TextSearch;
 
     internal sealed class TemporaryKnowledge : IDisposable
     {
@@ -33,7 +34,7 @@ namespace Hypha.Tools.Tests
             {
                 var documents = new DocumentCache();
                 var specifications = new SpecificationReader(documents);
-                var tokenizer = new SpecificationTokenizer();
+                var tokenizer = new TextTokenizer();
 
                 return new KnowledgeQuery(
                     this.Layout,
@@ -41,10 +42,17 @@ namespace Hypha.Tools.Tests
                     documents,
                     specifications,
                     new SpecificationSearch(
-                        new SpecificationQueryParser(tokenizer),
-                        new SpecificationIndexCache(new SpecificationIndexBuilder(specifications, tokenizer)),
-                        new SpecificationRanker(),
+                        new TextQueryParser(tokenizer),
+                        new SpecificationIndexBuilder(specifications, new TextIndexBuilder(tokenizer)),
+                        new TextIndexCache(),
+                        new TextRanker(new PhraseFinder()),
                         new SpecificationExcerpter(tokenizer)),
+                    new ExampleSearch(
+                        new TextQueryParser(tokenizer),
+                        new ExampleIndexBuilder(new ExampleReader(documents), new TextIndexBuilder(tokenizer)),
+                        new TextIndexCache(),
+                        new TextRanker(new PhraseFinder()),
+                        new ExampleExcerpter(tokenizer, new PhraseFinder())),
                     new MetamodelDiffer(),
                     new CrossReferenceDiffer());
             }

@@ -23,8 +23,9 @@ namespace Hypha.Mcp.Resources
     /// </summary>
     /// <remarks>
     /// One resource template, not a list: a release has thousands of pages, which no client wants listed.
-    /// The addresses come from <c>hypha_search</c> and <c>hypha_search_spec</c>, and everything here can
-    /// also be read through a tool, since not every client reads resources.
+    /// The addresses come from <c>hypha_search</c>, <c>hypha_search_spec</c> and
+    /// <c>hypha_search_examples</c>, and everything here can also be read through a tool, since not every
+    /// client reads resources.
     /// </remarks>
     [McpServerResourceType]
     public sealed class KnowledgeResources

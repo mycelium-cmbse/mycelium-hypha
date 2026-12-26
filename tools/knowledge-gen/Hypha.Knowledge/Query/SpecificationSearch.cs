@@ -7,6 +7,8 @@ namespace Hypha.Knowledge.Query
     using System.Collections.Generic;
     using System.Linq;
 
+    using Hypha.Knowledge.TextSearch;
+
     /// <summary>
     /// Searches the text of specifications through an index held in memory, built the first time a
     /// specification is searched.
@@ -14,38 +16,45 @@ namespace Hypha.Knowledge.Query
     public sealed class SpecificationSearch : ISpecificationSearch
     {
         /// <summary>Reads what is looked for.</summary>
-        private readonly ISpecificationQueryParser parser;
+        private readonly ITextQueryParser parser;
+
+        /// <summary>Builds the text index of a specification.</summary>
+        private readonly ISpecificationIndexBuilder builder;
 
         /// <summary>Holds the text indexes.</summary>
-        private readonly ISpecificationIndexCache indexes;
+        private readonly ITextIndexCache indexes;
 
         /// <summary>Finds the clauses and orders them.</summary>
-        private readonly ISpecificationRanker ranker;
+        private readonly ITextRanker ranker;
 
         /// <summary>Takes the excerpts.</summary>
         private readonly ISpecificationExcerpter excerpter;
 
         /// <summary>Initializes a new instance of the <see cref="SpecificationSearch"/> class.</summary>
         /// <param name="parser">Reads what is looked for.</param>
+        /// <param name="builder">Builds the text index of a specification.</param>
         /// <param name="indexes">Holds the text indexes.</param>
         /// <param name="ranker">Finds the clauses and orders them.</param>
         /// <param name="excerpter">Takes the excerpts.</param>
         /// <exception cref="ArgumentNullException">
-        /// <paramref name="parser"/>, <paramref name="indexes"/>, <paramref name="ranker"/> or
-        /// <paramref name="excerpter"/> is <c>null</c>.
+        /// <paramref name="parser"/>, <paramref name="builder"/>, <paramref name="indexes"/>,
+        /// <paramref name="ranker"/> or <paramref name="excerpter"/> is <c>null</c>.
         /// </exception>
         public SpecificationSearch(
-            ISpecificationQueryParser parser,
-            ISpecificationIndexCache indexes,
-            ISpecificationRanker ranker,
+            ITextQueryParser parser,
+            ISpecificationIndexBuilder builder,
+            ITextIndexCache indexes,
+            ITextRanker ranker,
             ISpecificationExcerpter excerpter)
         {
             ArgumentNullException.ThrowIfNull(parser);
+            ArgumentNullException.ThrowIfNull(builder);
             ArgumentNullException.ThrowIfNull(indexes);
             ArgumentNullException.ThrowIfNull(ranker);
             ArgumentNullException.ThrowIfNull(excerpter);
 
             this.parser = parser;
+            this.builder = builder;
             this.indexes = indexes;
             this.ranker = ranker;
             this.excerpter = excerpter;
@@ -66,15 +75,18 @@ namespace Hypha.Knowledge.Query
             ArgumentNullException.ThrowIfNull(sources);
 
             var query = this.parser.Parse(text);
-            var ranking = this.ranker.Rank([.. sources.Select(this.indexes.Get)], query);
+            var ranking = this.ranker.Rank(
+                [.. sources.Select(source => this.indexes.Get(source.Index, () => this.builder.Build(source)))],
+                query,
+                PhraseMatch.Anywhere, inTitles: false);
 
             return new SpecificationSearchAnswer(
-                [.. ranking.Clauses.Take(limit).Select(found => new SpecificationMatch(
-                    new HyphaAddress(found.Index.Release, found.Index.Document, found.Clause.Number),
-                    found.Clause.Title,
+                [.. ranking.Entries.Take(limit).Select(found => new SpecificationMatch(
+                    new HyphaAddress(found.Index.Release, found.Index.Name, found.Entry.Key),
+                    found.Entry.Title,
                     found.Matched,
-                    this.excerpter.Of(found.Clause.Text, query)))],
-                ranking.Clauses.Count,
+                    this.excerpter.Of(found.Entry.Text, query)))],
+                ranking.Entries.Count,
                 ranking.Unmatched,
                 query.Ignored);
         }

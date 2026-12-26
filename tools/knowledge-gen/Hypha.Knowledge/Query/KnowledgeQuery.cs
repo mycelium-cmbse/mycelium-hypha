@@ -48,6 +48,9 @@ namespace Hypha.Knowledge.Query
         /// <summary>Searches the specification text.</summary>
         private readonly ISpecificationSearch search;
 
+        /// <summary>Searches the example models.</summary>
+        private readonly IExampleSearch exampleSearch;
+
         /// <summary>Compares two releases' metamodels, for the release diff.</summary>
         private readonly IMetamodelDiffer differ;
 
@@ -60,12 +63,13 @@ namespace Hypha.Knowledge.Query
         /// <param name="documents">The documents read so far, shared with the other queries.</param>
         /// <param name="specifications">Reads the specification text.</param>
         /// <param name="search">Searches the specification text.</param>
+        /// <param name="exampleSearch">Searches the example models.</param>
         /// <param name="differ">Compares two releases' metamodels, for the release diff.</param>
         /// <param name="crossReferenceDiffer">Compares two releases' cross-references, for the release diff.</param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="layout"/>, <paramref name="apiLayout"/>, <paramref name="documents"/>,
-        /// <paramref name="specifications"/>, <paramref name="search"/>, <paramref name="differ"/> or
-        /// <paramref name="crossReferenceDiffer"/> is <c>null</c>.
+        /// <paramref name="specifications"/>, <paramref name="search"/>, <paramref name="exampleSearch"/>,
+        /// <paramref name="differ"/> or <paramref name="crossReferenceDiffer"/> is <c>null</c>.
         /// </exception>
         public KnowledgeQuery(
             IKnowledgeLayout layout,
@@ -73,6 +77,7 @@ namespace Hypha.Knowledge.Query
             IDocumentCache documents,
             ISpecificationReader specifications,
             ISpecificationSearch search,
+            IExampleSearch exampleSearch,
             IMetamodelDiffer differ,
             ICrossReferenceDiffer crossReferenceDiffer)
         {
@@ -81,6 +86,7 @@ namespace Hypha.Knowledge.Query
             ArgumentNullException.ThrowIfNull(documents);
             ArgumentNullException.ThrowIfNull(specifications);
             ArgumentNullException.ThrowIfNull(search);
+            ArgumentNullException.ThrowIfNull(exampleSearch);
             ArgumentNullException.ThrowIfNull(differ);
             ArgumentNullException.ThrowIfNull(crossReferenceDiffer);
 
@@ -89,6 +95,7 @@ namespace Hypha.Knowledge.Query
             this.documents = documents;
             this.specifications = specifications;
             this.search = search;
+            this.exampleSearch = exampleSearch;
             this.differ = differ;
             this.crossReferenceDiffer = crossReferenceDiffer;
         }
@@ -1342,6 +1349,64 @@ namespace Hypha.Knowledge.Query
             return sources.Count == 0
                 ? new(null, grounding, SpecificationUnavailable(release, document))
                 : new(this.search.Search(text, sources, limit), grounding);
+        }
+
+        /// <summary>
+        /// Searches the text of the example models the release ships, their comments and upstream paths
+        /// included, for words and exact phrases, ignoring case and line breaks.
+        /// </summary>
+        /// <remarks>It finds words, not constructs: the models are not parsed.</remarks>
+        /// <param name="text">
+        /// The words to look for, of which a model need not hold all, and exact phrases in double quotes, of
+        /// which it does, as whole words and operators. A keyword that is a common word too, such as
+        /// <c>if</c>, is searched only between double quotes, or when there is nothing else.
+        /// </param>
+        /// <param name="language">Only models of this language, <c>kerml</c> or <c>sysml</c> whatever its case, or <c>null</c> for both.</param>
+        /// <param name="limit">The most models returned, from 1 to <see cref="MaxSearchHits"/>.</param>
+        /// <param name="tag">The release, or <c>null</c> for the default.</param>
+        /// <returns>
+        /// The best models first, each with what it holds, the line where the most of it stands together and
+        /// the lines from there, how many models were found, the words no model holds and those not searched
+        /// on; no hits when nothing is found. A tie is in the order of the language, then the page name.
+        /// Grounded as <see cref="Provenance.Derived"/>, since the ranking is this library's.
+        /// <see cref="QueryResult{T}.Unavailable"/> when the release has no index of its examples.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="text"/> is <c>null</c>, empty or white space, <paramref name="language"/> is not a
+        /// language, or <paramref name="limit"/> is out of range.
+        /// </exception>
+        /// <exception cref="KnowledgeLookupException">
+        /// The release is not installed, has no default, or its examples index or a page is invalid.
+        /// </exception>
+        public QueryResult<ExampleSearchAnswer> SearchExamples(
+            string text, string? language = null, int limit = 10, string? tag = null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(text);
+
+            if (language?.ToLowerInvariant() is not (null or "kerml" or "sysml"))
+            {
+                throw new ArgumentException($"'{language}' is not a language of the examples; use kerml or sysml.", nameof(language));
+            }
+
+            if (limit is < 1 or > MaxSearchHits)
+            {
+                throw new ArgumentException($"The limit must be between 1 and {MaxSearchHits}.", nameof(limit));
+            }
+
+            var release = this.Release(tag);
+            var folder = this.layout.Examples(release);
+            var grounding = new Grounding(Provenance.Derived, release, this.Relative(folder.FullName));
+            var regenerate = ReleaseAxis.Language.GenerateCommand(release);
+
+            return this.layout.ExamplesIndex(release).Exists
+                ? new(
+                    this.exampleSearch.Search(
+                        text,
+                        new ExampleSource(folder, ReleaseIndexes.Examples(this.documents, this.layout, release), release, regenerate),
+                        language,
+                        limit),
+                    grounding)
+                : new(null, grounding, $"The example models of release {release} have not been indexed. Run '{regenerate}'.");
         }
 
         /// <summary>Resolves an address to the generated page it names, through the release's indexes.</summary>

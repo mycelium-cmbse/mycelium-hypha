@@ -6,11 +6,12 @@ namespace Hypha.Knowledge.Tests
     using System.Linq;
 
     using Hypha.Knowledge.Query;
+    using Hypha.Knowledge.TextSearch;
 
     [TestFixture]
-    public class SpecificationQueryParserTests
+    public class TextQueryParserTests
     {
-        private readonly SpecificationQueryParser parser = new(new SpecificationTokenizer());
+        private readonly TextQueryParser parser = new(new TextTokenizer());
 
         [TestCase("feature chain", "feature|chain", "")]
         [TestCase("Features and feature", "Features", "", Description = "a word asked for twice is one")]
@@ -58,7 +59,7 @@ namespace Hypha.Knowledge.Tests
         [Test]
         public void A_parser_needs_a_tokenizer()
         {
-            Assert.That(() => new SpecificationQueryParser(null!), Throws.ArgumentNullException);
+            Assert.That(() => new TextQueryParser(null!), Throws.ArgumentNullException);
         }
     }
 }
