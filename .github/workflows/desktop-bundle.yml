@@ -127,6 +127,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Restore the .NET tools
+        # The versions are in .config/dotnet-tools.json, where Dependabot updates them.
+        run: dotnet tool restore
+
       - name: Generate the SBOM of the launchers
         # The bundle runs nothing but the launchers in bin/, which the Launcher binaries workflow built
         # from Hypha.Launcher. It references no NuGet package, so the CycloneDX SBOM names the launcher
@@ -135,9 +139,7 @@ jobs:
           VERSION: ${{ steps.tag.outputs.version }}
         run: |
           set -euo pipefail
-          dotnet tool install --global CycloneDX --version 6.3.2
-          export PATH="$PATH:$HOME/.dotnet/tools"
-          dotnet-CycloneDX tools/hypha-launcher/Hypha.Launcher/Hypha.Launcher.csproj \
+          dotnet dotnet-CycloneDX tools/hypha-launcher/Hypha.Launcher/Hypha.Launcher.csproj \
             --output . \
             --filename "hypha-launch-${VERSION}.cdx.json" \
             --output-format Json \

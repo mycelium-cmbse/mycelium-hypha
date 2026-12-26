@@ -38,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an object as its `value` rather than a list: `hits`, the `total` number of clauses found, `unmatched`,
   the words no clause holds, and `ignored`, the punctuation and common words not searched on. A hit has
   `matched`, the words it holds, in place of `occurrences`.
+- **The workflows' .NET tools are in a tool manifest** (`fixes #356`): `.config/dotnet-tools.json` holds
+  the versions of `dotnet-sonarscanner`, `dotnet-coverage`, `CycloneDX` and `nuget-license`, each once,
+  where Dependabot updates them; `dotnet tool restore` gives a developer the same versions as CI. The
+  build workflow no longer installs a Java runtime, since the scanner downloads its own, builds and
+  tests a pull request without a `SONAR_TOKEN`, such as one from a fork, instead of failing, and may only
+  read the repository.
 
 ### Fixed
 - **Publishing the VS Code extension no longer compares the tests with the tools release**
