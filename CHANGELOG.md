@@ -21,14 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   clause that says it most first, so "feature chain redefinition" found nothing and "subsetting" found
   long clauses before the one that defines it. They now rank the clauses by the words of their text and
   title (BM25), and a clause need not hold every word. Plurals and the parts of camelCase names count as
-  the word itself. Double quotes make an exact phrase, such as `"is typed by"`, and the CLI verb's new
+  the word itself, and operators such as `:>>` are searched like words. Double quotes make an exact phrase, such as `"is typed by"`, and the CLI verb's new
   `--phrase` does so for its whole `--text`, for a shell that strips quotes. The index is held in memory
   and built from the installed text by the first search, so nothing has to be generated again: under
   `hypha serve` the first search takes 0.2 to 0.3 seconds longer and the next ones about 15 milliseconds
   instead of 370.
 - **Breaking: the answer of `hypha_search_spec` and `hypha query search-specification`** (`refs #357`) has
   an object as its `value` rather than a list: `hits`, the `total` number of clauses found, `unmatched`,
-  the words no clause holds, and `ignored`, the symbols and common words not searched on. A hit has
+  the words no clause holds, and `ignored`, the punctuation and common words not searched on. A hit has
   `matched`, the words it holds, in place of `occurrences`.
 
 ### Fixed

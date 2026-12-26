@@ -7,6 +7,7 @@ namespace Hypha.Knowledge.Tests
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
+    using System.Text.Json;
 
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Lookup;
@@ -74,6 +75,35 @@ namespace Hypha.Knowledge.Tests
                 Assert.That(chain.Hits[0].Matched, Is.EqualTo(new[] { "feature", "chain", "redefinition" }));
                 Assert.That(chain.Unmatched, Is.Empty);
             });
+        }
+
+        [Test]
+        public void Every_operator_of_the_real_grammars_is_searched_or_left_out_on_purpose()
+        {
+            var keywords = Repository.Layout is null
+                ? null
+                : new DirectoryInfo(Path.Combine(Repository.Layout.Root.FullName, "knowledge"))
+                    .EnumerateDirectories()
+                    .Select(release => new FileInfo(Path.Combine(release.FullName, "textual-notation", "keywords.json")))
+                    .Where(file => file.Exists)
+                    .OrderByDescending(file => file.FullName, StringComparer.Ordinal)
+                    .FirstOrDefault();
+
+            if (keywords is null)
+            {
+                Assert.Ignore("no release in this checkout has generated its keywords");
+            }
+
+            using var document = JsonDocument.Parse(File.ReadAllText(keywords.FullName));
+            var tokenizer = new SpecificationTokenizer();
+            var leftOut = document.RootElement.GetProperty("grammars").EnumerateObject()
+                .SelectMany(grammar => grammar.Value.GetProperty("entries").EnumerateObject())
+                .Where(entry => entry.Value.GetProperty("kind").GetString() == "operator" && entry.Name.Length > 1)
+                .Select(entry => entry.Name)
+                .Distinct(StringComparer.Ordinal)
+                .Where(name => tokenizer.Words(name).Count != 1 || tokenizer.Words(name)[0].Text != name);
+
+            Assert.That(leftOut, Is.EqualTo(new[] { "**" }));
         }
 
         [Test]

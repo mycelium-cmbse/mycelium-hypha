@@ -29,7 +29,7 @@ namespace Hypha.Knowledge.Query
         /// <summary>Reads the text asked for.</summary>
         /// <param name="text">Words, and exact phrases in double quotes.</param>
         /// <returns>
-        /// What to look for. A text without any word to search on, such as <c>is a</c> or <c>:&gt;&gt;</c>, is
+        /// What to look for. A text without any word to search on, such as <c>is a</c> or <c>{ }</c>, is
         /// one exact phrase.
         /// </returns>
         /// <exception cref="ArgumentException">

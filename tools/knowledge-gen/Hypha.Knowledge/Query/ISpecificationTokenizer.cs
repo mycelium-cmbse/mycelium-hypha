@@ -14,7 +14,10 @@ namespace Hypha.Knowledge.Query
     {
         /// <summary>The words of a text, in the order it has them.</summary>
         /// <param name="text">The text.</param>
-        /// <returns>The words that say something; words as common as <c>the</c> are left out.</returns>
+        /// <returns>
+        /// The words that say something, the operators of the textual notation among them; words as common as
+        /// <c>the</c> and punctuation are left out.
+        /// </returns>
         /// <exception cref="System.ArgumentNullException"><paramref name="text"/> is <c>null</c>.</exception>
         IReadOnlyList<SpecificationWord> Words(string text);
 

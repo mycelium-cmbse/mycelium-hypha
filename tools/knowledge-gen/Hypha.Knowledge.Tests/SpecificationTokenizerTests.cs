@@ -21,7 +21,12 @@ namespace Hypha.Knowledge.Tests
         [TestCase("part-whole part_whole", "part whole part whole")]
         [TestCase("clause 8.3.6.3, or 7.4.", "clause 8.3.6.3 7.4")]
         [TestCase("caf\u00E9", "caf\u00E9", Description = "letters outside ASCII")]
-        [TestCase(":>> ~ { }", "")]
+        [TestCase("{ } ; , . : # * + - / = < > ( ) [ ]", "", Description = "punctuation")]
+        [TestCase(":>> :> ::> => := -> .. .? == === != !== <= >= ?? @@ ~ @ ::", ":>> :> ::> => := -> .. .? == === != !== <= >= ?? @@ ~ @ ::")]
+        [TestCase("engine:>>power; ~Port @Safety [0..*]", "engine :>> power ~ port @ safety 0 ..", Description = "operators against what they apply to")]
+        [TestCase("the ':>>', (:>). '::'", ":>> :> ::", Description = "operators in quotes and before punctuation")]
+        [TestCase("ISQ::mass Parts::*", "isq mass part", Description = "a qualified name")]
+        [TestCase("more... ===== --> **bold**", "more bold", Description = "an ellipsis, rules and Markdown")]
         public void A_text_gives_its_terms(string text, string expected)
         {
             Assert.That(this.Terms(text), Is.EqualTo(expected));

@@ -93,7 +93,7 @@ namespace Hypha.Knowledge.Tests
         [Test]
         public void A_specification_search_is_written_with_its_hits_their_total_and_what_nothing_matched()
         {
-            var node = Serialize(this.fixture.Query.SearchSpecification("\"text of clause\" wibble :>>"));
+            var node = Serialize(this.fixture.Query.SearchSpecification("\"text of clause\" wibble #"));
             var first = node["value"]!["hits"]![0]!;
 
             Assert.Multiple(() =>
@@ -102,7 +102,7 @@ namespace Hypha.Knowledge.Tests
                 Assert.That((string?)first["matched"]![0], Is.EqualTo("text of clause"));
                 Assert.That((int?)node["value"]!["total"], Is.EqualTo(5));
                 Assert.That((string?)node["value"]!["unmatched"]![0], Is.EqualTo("wibble"));
-                Assert.That((string?)node["value"]!["ignored"]![0], Is.EqualTo(":>>"));
+                Assert.That((string?)node["value"]!["ignored"]![0], Is.EqualTo("#"));
                 Assert.That((string?)first["excerpt"], Does.Contain("text of clause"));
             });
         }

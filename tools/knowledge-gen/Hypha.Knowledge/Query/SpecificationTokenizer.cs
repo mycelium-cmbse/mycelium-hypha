@@ -11,7 +11,8 @@ namespace Hypha.Knowledge.Query
 
     /// <summary>
     /// Cuts text into words, ignoring case and common words, bringing plurals to their singular, and
-    /// splitting camelCase names into their parts beside the whole name.
+    /// splitting camelCase names into their parts beside the whole name. The operators of the textual
+    /// notation that tell clauses apart, such as <c>:&gt;&gt;</c>, are words too.
     /// </summary>
     /// <remarks>
     /// Rules, not a dictionary or a stemmer: <c>redefined</c> and <c>redefinition</c> stay two terms. The
@@ -47,7 +48,10 @@ namespace Hypha.Knowledge.Query
 
         /// <summary>The words of a text, in the order it has them.</summary>
         /// <param name="text">The text.</param>
-        /// <returns>The words that say something; words as common as <c>the</c> are left out.</returns>
+        /// <returns>
+        /// The words that say something, the operators of the textual notation among them; words as common as
+        /// <c>the</c> and punctuation are left out.
+        /// </returns>
         /// <exception cref="ArgumentNullException"><paramref name="text"/> is <c>null</c>.</exception>
         public IReadOnlyList<SpecificationWord> Words(string text)
         {
@@ -133,9 +137,22 @@ namespace Hypha.Knowledge.Query
                 : word[..^1];
         }
 
-        /// <summary>A word: a dotted number such as <c>8.3.6.3</c>, or a run of letters and digits.</summary>
+        /// <summary>
+        /// A word: a dotted number such as <c>8.3.6.3</c>, a run of letters and digits, or an operator.
+        /// </summary>
+        /// <remarks>
+        /// The operators are those of the KerML and SysML grammars with two or three characters, the longest
+        /// first so that <c>:&gt;&gt;</c> is not read as <c>:&gt;</c>, and the single <c>~</c> and
+        /// <c>@</c>. The other single characters are left out, being punctuation in prose, and so is
+        /// <c>**</c>, which makes text bold in a clause page. An ellipsis, a rule of <c>=</c> or <c>-</c> and
+        /// the <c>::</c> inside a qualified name are no operators either.
+        /// </remarks>
         /// <returns>The expression.</returns>
-        [GeneratedRegex(@"(?<![\p{L}\p{N}])[0-9]+(?:\.[0-9]+)+(?![\p{L}\p{N}])|[\p{L}\p{N}]+", RegexOptions.CultureInvariant)]
+        [GeneratedRegex(
+            @"(?<![\p{L}\p{N}])[0-9]+(?:\.[0-9]+)+(?![\p{L}\p{N}])|[\p{L}\p{N}]+"
+            + @"|!==|(?<!=)===?(?!=)|::>|:>>|!=|(?<!-)->|(?<!\.)\.\.(?!\.)|\.\?|:=|:>|<=|(?<!=)=>|>=|\?\?|@@|[~@]"
+            + @"|(?<![\p{L}\p{N}_*])::(?![\p{L}\p{N}_*])",
+            RegexOptions.CultureInvariant)]
         private static partial Regex Word();
 
         /// <summary>A part of a camelCase name: an abbreviation such as <c>ISQ</c>, or a word with or without its capital.</summary>

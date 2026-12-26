@@ -95,8 +95,8 @@ namespace Hypha.Mcp.Tools
             + "best first. A clause need not hold every word; put double quotes around a phrase it must contain exactly. "
             + "Each hit has a hypha:// address, the words it 'matched' and an excerpt; 'total' counts all the clauses found "
             + "and 'unmatched' names the words no clause holds, so try the specification's own words for those. 'ignored' "
-            + "names the symbols and common words that were not searched on: put one in double quotes to look for it, such "
-            + "as \":>>\". Read the clause with hypha_spec before quoting it: an excerpt is not a quotation.")]
+            + "names the punctuation and common words that were not searched on: put one in double quotes to look for it, "
+            + "such as \"#\". Operators such as :>> are searched like words. Read the clause with hypha_spec before quoting it: an excerpt is not a quotation.")]
         public string SearchSpec(
             [Description("The words to look for, such as: feature chain redefinition. An exact phrase stands in double quotes, such as: \"is typed by\".")] string text,
             [Description("Only this specification: kerml, sysml2 or sysml2-transformation (the SysML v1 to v2 mapping, searched only when named).")] string? document = null,

@@ -376,7 +376,7 @@ namespace Hypha.Knowledge.Tests
         }
 
         [TestCase("is a")]
-        [TestCase(":>>")]
+        [TestCase("{ }")]
         public void A_text_without_a_word_to_search_on_is_looked_for_as_it_stands(string text)
         {
             this.Page("kerml", "07.04.02-feature.md", $"Here it {text} thing.");
@@ -387,6 +387,31 @@ namespace Hypha.Knowledge.Tests
             {
                 Assert.That(answer.Hits.Select(hit => hit.Address.Name), Is.EqualTo(new[] { "7.4.2" }));
                 Assert.That(answer.Hits[0].Matched, Is.EqualTo(new[] { text }));
+            });
+        }
+
+        [Test]
+        public void An_operator_is_searched_as_itself_and_not_as_part_of_a_longer_one()
+        {
+            QueryFixture.WriteSpecification(
+                this.Catalog("kerml"),
+                "KerML",
+                ("8.1", "One", "1", true, "08.01-one.md"),
+                ("8.2", "Two", "1", true, "08.02-two.md"));
+            this.Page("kerml", "08.01-one.md", "Here part a :> b names a needle.");
+            this.Page("kerml", "08.02-two.md", "Here part a :>> b names a needle.");
+
+            var redefines = this.fixture.Query.SearchSpecification("needle :>>", document: "kerml").Value!;
+            var subsets = this.fixture.Query.SearchSpecification(":>", document: "kerml").Value!;
+            var quoted = this.fixture.Query.SearchSpecification("\":>\"", document: "kerml").Value!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(redefines.Hits.Select(hit => hit.Address.Name), Is.EqualTo(new[] { "8.2", "8.1" }));
+                Assert.That(redefines.Hits[0].Matched, Is.EqualTo(new[] { "needle", ":>>" }));
+                Assert.That(redefines.Ignored, Is.Empty);
+                Assert.That(subsets.Hits.Select(hit => hit.Address.Name), Is.EqualTo(new[] { "8.1" }));
+                Assert.That(quoted.Total, Is.EqualTo(2), "a phrase still matches inside a longer operator");
             });
         }
 

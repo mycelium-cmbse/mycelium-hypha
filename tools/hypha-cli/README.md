@@ -151,6 +151,12 @@ an argument a question refuses, exits 1.
 `lookup` and `query` read the indexes through the same typed contracts and cache, so an index the
 generators could not have written is refused by both.
 
+**Many questions from a script.** Each `hypha query` is a new process that reads what it needs again.
+For `search-specification` that means building the search index every time, about 0.85 seconds a call. A
+script that searches often should start `hypha serve` once and call its `hypha_search_spec` tool: the
+first search costs about the same, and later ones take some milliseconds. `hypha serve` speaks the Model
+Context Protocol over standard input and output, so use an MCP client library (see "MCP server" below).
+
 ### JSON output
 
 `check`, `list`, `lookup`, `query` and `api list` take `--json`, for editors, language-model tools and scripts. Every

@@ -38,9 +38,10 @@ clauses, and a search reads it only when it is named.
   first. Give key words, not a sentence; put double quotes around wording a clause must contain
   exactly, such as `"is typed by"`. Each hit names the words it `matched`, and may hold only some of
   them. `unmatched` names the words no clause holds: search again with the specification's own terms
-  before saying it does not cover the subject. `ignored` names the symbols and common words that were
-  not searched on; put one in double quotes to look for it, such as `":>>"`. An excerpt is **not a quotation**: read the clause with
-  `hypha_spec` before quoting it.
+  before saying it does not cover the subject. `ignored` names the punctuation and common words that
+  were not searched on; put one in double quotes to look for it, such as `"#"`. Operators such as `:>>`
+  are searched like words. An excerpt is **not a quotation**: read the clause with `hypha_spec` before
+  quoting it.
 - `hypha_search` with `text` and `kind: "kerml"`, `kind: "sysml2"` or `kind: "sysml2-transformation"`: a
   clause by its number or title.
 - `hypha_syntax` with `question: "cross-reference"` and `element`: the clauses that treat a metamodel

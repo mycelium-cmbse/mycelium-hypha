@@ -13,8 +13,8 @@ namespace Hypha.Knowledge.Query
     /// specification may say it in other words.
     /// </param>
     /// <param name="Ignored">
-    /// The symbols and the words too common to search on that were left out, as they were asked for. To look
-    /// for one, such as <c>:&gt;&gt;</c>, put it between double quotes.
+    /// The punctuation and the words too common to search on that were left out, as they were asked for. To
+    /// look for one, such as <c>#</c>, put it between double quotes.
     /// </param>
     public sealed record SpecificationSearchAnswer(
         IReadOnlyList<SpecificationMatch> Hits, int Total, IReadOnlyList<string> Unmatched, IReadOnlyList<string> Ignored);

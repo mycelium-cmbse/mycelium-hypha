@@ -23,7 +23,8 @@ namespace Hypha.Knowledge.Tests
         [TestCase("is  a", "", "is a", Description = "only common words")]
         [TestCase("\"is a", "", "is a", Description = "a quote never closed before common words")]
         [TestCase("\"\" is a", "", "is a")]
-        [TestCase(":>>", "", ":>>", Description = "no word at all")]
+        [TestCase("{ }", "", "{ }", Description = "no word at all")]
+        [TestCase(":>>", ":>>", "", Description = "an operator is a word")]
         public void A_text_is_read_into_words_and_phrases(string text, string words, string phrases)
         {
             var query = this.parser.Parse(text);
@@ -35,7 +36,7 @@ namespace Hypha.Knowledge.Tests
             });
         }
 
-        [TestCase("meaning of :>> and OF :>>", "of|:>>|and")]
+        [TestCase("meaning of # and OF :>> #", "of|#|and")]
         [TestCase("\"is a\" feature", "", Description = "what a phrase holds is searched")]
         [TestCase("feature? chain, redefined.", "", Description = "punctuation of a word")]
         [TestCase("is a", "", Description = "a text of common words is one phrase")]

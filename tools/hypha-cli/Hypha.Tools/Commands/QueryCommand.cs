@@ -343,7 +343,7 @@ namespace Hypha.Tools.Commands
                 Description = $"The most clauses returned, from 1 to {KnowledgeQuery.MaxSearchHits}.",
                 DefaultValueFactory = _ => 20,
             };
-            this.Verb(this, "search-specification", "Search the text of the KerML and SysML specification clauses", Release,
+            this.Verb(this, "search-specification", "Search the text of the KerML and SysML specification clauses. For many searches, use hypha serve, which keeps the index in memory.", Release,
                 question => Node(question.Knowledge.SearchSpecification(
                     question.Get(phrase) ? Phrase(question.Get(words)!) : question.Get(words)!,
                     question.Get(specification),

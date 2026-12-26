@@ -15,8 +15,8 @@ namespace Hypha.Knowledge.Query
     /// whatever their case.
     /// </param>
     /// <param name="Ignored">
-    /// The symbols and the words too common to search on that were left out, each once, as they were asked
-    /// for. Between double quotes they are part of a phrase, and not left out.
+    /// The punctuation and the words too common to search on that were left out, each once, as they were
+    /// asked for. Between double quotes they are part of a phrase, and not left out.
     /// </param>
     public sealed record SpecificationSearchQuery(
         IReadOnlyList<SpecificationWord> Words, IReadOnlyList<string> Phrases, IReadOnlyList<string> Ignored);
