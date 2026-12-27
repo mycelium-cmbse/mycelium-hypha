@@ -14,7 +14,7 @@ Each answer is marked:
 
 To report a vulnerability, see the [security policy](../../.github/SECURITY.md).
 
-**Profile for:** the next VS Code extension version, not yet published, and the hypha tools built from the same commit of `development`; section 11 covers the launcher the Claude plugin and the other clients start. **Verified (code)** marks in this draft refer to `development`; nothing here is **Verified (package)** until the release. Last reviewed 2026-11-27.
+**Profile for:** the next VS Code extension version, not yet published, and the hypha tools built from the same commit of `development`; section 11 covers the launcher the Claude plugin and the other clients start. **Verified (code)** marks in this draft refer to `development`; nothing here is **Verified (package)** until the release. Last reviewed 2026-12-27.
 
 **Tested environments:** the repository's CI installs each built VSIX into VS Code and starts its bundled server, on Windows and Linux runners. Remote SSH, WSL and dev containers are not tested. The behaviour this profile states for those setups comes from the code, not from a test.
 
@@ -97,6 +97,7 @@ The extension folders are **Not verified**: they are VS Code's defaults, and cha
 
 - **`HYPHA_HOME`:** every file hypha writes is under one folder: the `HYPHA_HOME` environment variable when set (it must be an absolute path), otherwise `hypha` in the per-user data folder: `%LOCALAPPDATA%\hypha` on Windows, `$XDG_DATA_HOME/hypha` or `~/.local/share/hypha` on Linux, `~/Library/Application Support/hypha` on macOS.
 - **What it holds:** `sources/<tag>/` (downloaded inputs: model files, textual sources, specification PDFs), `knowledge/<tag>/` (the generated knowledge, Markdown and JSON), the manifests that say what is installed, the marker and lock files of section 4, and `toolchain/` (`uv`, the Python it installs, its package cache, and the specification extractor hypha unpacks there).
+- **Search indexes:** the text searches (`hypha_search_spec`, `hypha_search_examples`) build their index from the installed knowledge and keep it in the server's memory; they write no file.
 - **Read elsewhere:** once, when the server starts on an empty `HYPHA_HOME` (section 4), it copies in releases that earlier versions of the clients installed in their own folders: the extension's global storage (`<VS Code config folder>/User/globalStorage/mycelium-cmbse.mycelium-hypha/`) and the Claude plugin's folder under `~/.claude`. It only reads there.
 - **Workspace:** no tool takes a file path, and the server reads no workspace file. This is how the application behaves, **not an enforced restriction**: the process runs as the user and has the user's file permissions.
 - **Logs:** written to standard error, which the MCP client shows or keeps; hypha keeps no log file.
@@ -179,7 +180,7 @@ The Claude plugin, the Agent Plugins manifest (Copilot, Cursor, Codex), the Gemi
 
 **Hashes, added at release:** the SHA-256 of each launcher binary in `bin/` at the plugin's release tag, and of each tools archive the launcher downloads, as that tools release's notes record them, checked by downloading each archive. Each archive carries an SPDX 2.2 SBOM under `_manifest/spdx_2.2/`.
 
-The launcher's check does not have the limit of section 9: the hash is pinned in the package, not in the release, so an archive replaced in the release after the package was tagged is refused, and a change to a pinned hash shows in the package's git history. It does not protect against write access to the repository for a new install, nor against a build that was compromised: the pinned hash is then that of the bad file. Who built the archive is what its build provenance (section 10) records, but the launcher does not check that; `gh attestation verify` does, by hand, for the archive and for each launcher binary. The hashes are pinned from GitHub's own digests of the release's archives, after checking each archive's build provenance (`RELEASING.md`); those of tools 2.1.0, which was released before archives were attested, were compared with its release notes instead. A `hypha` named by `HYPHA_BIN` is not checked.
+The launcher's check does not have the limit of section 9: the hash is pinned in the package, not in the release, so an archive replaced in the release after the package was tagged is refused, and a change to a pinned hash shows in the package's git history. It does not protect against write access to the repository for a new install, nor against a build that was compromised: the pinned hash is then that of the bad file. Who built the archive is what its build provenance (section 10) records, but the launcher does not check that; `gh attestation verify` does, by hand, for the archive and for each launcher binary. The hashes are pinned from GitHub's own digests of the release's archives, after checking each archive's build provenance (`RELEASING.md`). A `hypha` named by `HYPHA_BIN` is not checked.
 
 ## Approval integration
 

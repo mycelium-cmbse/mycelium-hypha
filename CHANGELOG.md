@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The security and deployment profile of VS Code extension 1.6.0** (`fixes #367`):
+  `docs/security-profile/vscode-1.6.0.md` describes extension 1.6.0 with tools 3.0.0 and plugin 4.0.0:
+  the hashes of its packages, the same on the Visual Studio Marketplace and Open VSX, of the launcher
+  binaries and of the tools archives, whose build provenance all verifies. The index lists it.
+
 ### Changed
 - **The workflows' GitHub Actions are pinned to a commit** (`fixes #369`): they referred to
   GitHub's own actions by a version tag, which can be moved to other code. Every action is now named by
