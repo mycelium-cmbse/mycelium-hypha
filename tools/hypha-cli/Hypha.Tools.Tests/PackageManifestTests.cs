@@ -146,6 +146,24 @@ namespace Hypha.Tools.Tests
         }
 
         [Test]
+        public void Every_workflow_pins_its_actions_to_a_commit()
+        {
+            // A tag can be moved to other code; the version behind the commit is for the reader and Dependabot.
+            var references = Directory.GetFiles(Absolute(".github/workflows"), "*.yml")
+                .SelectMany(File.ReadAllLines)
+                .Select(line => Regex.Match(line, @"^\s*(?:- )?uses:\s*(.+?)\s*$"))
+                .Where(match => match.Success)
+                .Select(match => match.Groups[1].Value)
+                .ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(references, Is.Not.Empty);
+                Assert.That(references, Has.All.Match(@"^[\w.-]+/[\w./-]+@[0-9a-f]{40}\s+# v\d+\.\d+\.\d+$"));
+            });
+        }
+
+        [Test]
         public void The_citation_names_the_plugin_version()
         {
             // CITATION.cff cites the repository as released: the plugin's version, at the top and in the
