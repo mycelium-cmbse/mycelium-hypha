@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The workflows' GitHub Actions are pinned to a commit** (`fixes #369`): they referred to
+  GitHub's own actions by a version tag, which can be moved to other code. Every action is now named by
+  its full commit SHA, with the version behind it for the reader and for Dependabot, and a test fails for
+  one that is not.
+
 ## [4.0.0] - 2026-12-26
 
 This release starts `hypha` tools 3.0.0 (`tools-v3.0.0`). Assistants can now search the example models a
