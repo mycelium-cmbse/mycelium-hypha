@@ -10,6 +10,7 @@ namespace Hypha.Knowledge.Tests
     using Hypha.Knowledge.Api;
     using Hypha.Knowledge.Api.CrossReferences;
     using Hypha.Knowledge.Api.OpenApi;
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Grammar;
     using Hypha.Knowledge.Keywords;
@@ -39,8 +40,9 @@ namespace Hypha.Knowledge.Tests
             // One cache for both queries, as AddHyphaKnowledge registers them.
             this.Documents = new DocumentCache();
             var specifications = new SpecificationReader(this.Documents);
-            this.Query = new KnowledgeQuery(this.Layout, this.ApiLayout, this.Documents, specifications, SearchThrough(specifications), ExamplesThrough(this.Documents), new MetamodelDiffer(), new CrossReferenceDiffer());
-            this.Api = new ApiQuery(this.ApiLayout, this.Layout, this.Documents, specifications);
+            var differ = DifferThrough(this.Layout, this.ApiLayout, this.Documents, specifications);
+            this.Query = new KnowledgeQuery(this.Layout, this.ApiLayout, this.Documents, specifications, SearchThrough(specifications), ExamplesThrough(this.Documents), differ);
+            this.Api = new ApiQuery(this.ApiLayout, this.Layout, this.Documents, specifications, differ);
 
             KnowledgeLookupTests.Install(this.Layout, Tag);
             this.InstallApiVersion();
@@ -109,7 +111,7 @@ namespace Hypha.Knowledge.Tests
             var specifications = new SpecificationReader(documents);
 
             return new KnowledgeQuery(
-                layout, apiLayout, documents, specifications, SearchThrough(specifications), ExamplesThrough(documents), new MetamodelDiffer(), new CrossReferenceDiffer());
+                layout, apiLayout, documents, specifications, SearchThrough(specifications), ExamplesThrough(documents), DifferThrough(layout, apiLayout, documents, specifications));
         }
 
         // The specification search as AddHyphaKnowledge composes it, reading the clauses through a reader.
@@ -123,6 +125,32 @@ namespace Hypha.Knowledge.Tests
                 new TextIndexCache(),
                 new TextRanker(new PhraseFinder()),
                 new SpecificationExcerpter(tokenizer));
+        }
+
+        // The diff as AddHyphaKnowledge composes it, with every area of every subject.
+        public static VersionDiffer DifferThrough(
+            IKnowledgeLayout layout, IApiLayout apiLayout, IDocumentCache documents, ISpecificationReader specifications)
+        {
+            var digests = new PageDigests();
+            var metamodel = new MetamodelDiffer();
+
+            return new VersionDiffer(
+                layout,
+                apiLayout,
+                [
+                    SpecificationComparer.ForLanguage(layout, specifications, digests),
+                    SpecificationComparer.ForTransformation(layout, specifications, digests),
+                    SpecificationComparer.ForApi(apiLayout, specifications, digests),
+                    MetamodelComparer.ForLanguage(layout, documents, metamodel),
+                    MetamodelComparer.ForApi(apiLayout, documents, metamodel),
+                    new CrossReferenceComparer(layout, documents, metamodel, new CrossReferenceDiffer()),
+                    new GrammarComparer(layout, documents),
+                    new KeywordComparer(layout, documents),
+                    new LibraryComparer(layout, documents, digests),
+                    new ExampleComparer(layout, documents, new ExampleReader(documents), digests),
+                    new OpenApiComparer(apiLayout, documents),
+                    new ApiCrossReferenceComparer(apiLayout, documents),
+                ]);
         }
 
         // The example search as AddHyphaKnowledge composes it, reading the pages through a cache.
@@ -142,7 +170,9 @@ namespace Hypha.Knowledge.Tests
         {
             var documents = new DocumentCache();
 
-            return new ApiQuery(apiLayout, layout, documents, new SpecificationReader(documents));
+            var specifications = new SpecificationReader(documents);
+
+            return new ApiQuery(apiLayout, layout, documents, specifications, DifferThrough(layout, apiLayout, documents, specifications));
         }
 
         public static string ClauseText(string document, string clause) =>

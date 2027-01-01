@@ -5,7 +5,9 @@ namespace Hypha.Tools.Commands
 {
     using System;
     using System.CommandLine;
+    using System.Globalization;
     using System.Linq;
+    using System.Text;
     using System.Text.Encodings.Web;
     using System.Text.Json;
     using System.Text.Json.Serialization;
@@ -30,7 +32,8 @@ namespace Hypha.Tools.Commands
         /// <summary>The serializer settings of every <c>--json</c> document.</summary>
         /// <remarks>
         /// Absent values are written as <c>null</c> rather than left out, so every property of a
-        /// document type is always there for a host to read. Text is not HTML-escaped (an apostrophe
+        /// document type is always there for a host to read. The one exception is the answer of a diff,
+        /// whose areas and changes leave out what does not apply to them. Text is not HTML-escaped (an apostrophe
         /// stays an apostrophe): the reader is a program, never a browser.
         /// </remarks>
         public static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.General)
@@ -74,12 +77,14 @@ namespace Hypha.Tools.Commands
         /// Straight to the underlying writer, not <c>AnsiConsole.Write(IRenderable)</c>: a Text widget
         /// wraps to the console width, which would break a long line of JSON across several lines.
         /// Still goes through <see cref="AnsiConsole.Console"/>, so a test that redirects it can
-        /// capture this the same way it captures everything else.
+        /// capture this the same way it captures everything else. Characters outside ASCII are escaped:
+        /// redirected output is written in the console's code page, which on Windows has no character for
+        /// most of them and can put a control character in their place, which is not JSON.
         /// </remarks>
         /// <returns>A task that completes once the line has been written and flushed.</returns>
         public static async Task WriteAsync<T>(T document)
         {
-            await AnsiConsole.Console.Profile.Out.Writer.WriteLineAsync(JsonSerializer.Serialize(document, Format));
+            await AnsiConsole.Console.Profile.Out.Writer.WriteLineAsync(Ascii(JsonSerializer.Serialize(document, Format)));
             await AnsiConsole.Console.Profile.Out.Writer.FlushAsync();
         }
 
@@ -87,6 +92,33 @@ namespace Hypha.Tools.Commands
         /// <param name="message">What went wrong, written as is as the value of <c>error</c>.</param>
         /// <returns>A task that completes once the line has been written and flushed.</returns>
         public static Task WriteErrorAsync(string message) => WriteAsync(new JsonError(message));
+
+        /// <summary>Escapes the characters outside ASCII, which JSON has only inside its strings.</summary>
+        /// <param name="json">The document.</param>
+        /// <returns>The same document in ASCII.</returns>
+        private static string Ascii(string json)
+        {
+            if (System.Text.Ascii.IsValid(json))
+            {
+                return json;
+            }
+
+            var escaped = new StringBuilder(json.Length + 64);
+
+            foreach (var character in json)
+            {
+                if (char.IsAscii(character))
+                {
+                    escaped.Append(character);
+                }
+                else
+                {
+                    escaped.Append(CultureInfo.InvariantCulture, $"\\u{(int)character:x4}");
+                }
+            }
+
+            return escaped.ToString();
+        }
 
         /// <summary>The document a failed <c>--json</c> verb prints.</summary>
         /// <param name="Error">What went wrong and, where there is one, what to do about it.</param>

@@ -8,6 +8,7 @@ namespace Hypha.Tools.Tests
     using System.Linq;
 
     using Hypha.Knowledge.Api;
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.Layout;
     using Hypha.Knowledge.Query;
     using Hypha.Knowledge.Releases;
@@ -53,8 +54,7 @@ namespace Hypha.Tools.Tests
                         new TextIndexCache(),
                         new TextRanker(new PhraseFinder()),
                         new ExampleExcerpter(tokenizer, new PhraseFinder())),
-                    new MetamodelDiffer(),
-                    new CrossReferenceDiffer());
+                    Moq.Mock.Of<IVersionDiffer>());
             }
         }
 

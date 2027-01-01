@@ -16,6 +16,7 @@ namespace Hypha.Knowledge.Migration
     using Hypha.Knowledge.Api.OpenApi;
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Hosting;
+    using Hypha.Knowledge.Grammar;
     using Hypha.Knowledge.Keywords;
     using Hypha.Knowledge.Layout;
     using Hypha.Knowledge.Metamodel;
@@ -299,6 +300,7 @@ namespace Hypha.Knowledge.Migration
             (layout.MetamodelIndex(tag), MetamodelDocument.CurrentSchemaVersion),
             (layout.CrossReferences(tag), CrossReferenceDocument.CurrentSchemaVersion),
             (layout.Keywords(tag), KeywordDocument.CurrentSchemaVersion),
+            (layout.GrammarIndex(tag), GrammarDocument.CurrentSchemaVersion),
             (layout.ModelLibraryIndex(tag), ModelLibraryDocument.CurrentSchemaVersion),
             (layout.ExamplesIndex(tag), ExampleDocument.CurrentSchemaVersion),
         ];

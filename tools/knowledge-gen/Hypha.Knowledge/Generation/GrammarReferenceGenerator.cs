@@ -68,7 +68,7 @@ namespace Hypha.Knowledge.Generation
         public int Order => 20;
 
         /// <summary>
-        /// Writes <c>grammar-kerml.md</c>, <c>grammar-sysml.md</c> and <c>grammar-graphical.md</c> under
+        /// Writes <c>grammar-kerml.md</c>, <c>grammar-sysml.md</c>, <c>grammar-graphical.md</c> and <c>grammar.json</c> under
         /// <c>knowledge/&lt;tag&gt;/textual-notation/</c>, one for each grammar the release ships.
         /// </summary>
         /// <param name="tag">The release to generate for.</param>
@@ -99,6 +99,7 @@ namespace Hypha.Knowledge.Generation
             outputDirectory.Create();
 
             var written = new List<FileInfo>();
+            var grammars = new SortedDictionary<string, IReadOnlyList<GrammarProduction>>(StringComparer.Ordinal);
 
             foreach (var grammar in TextualGrammars)
             {
@@ -119,6 +120,7 @@ namespace Hypha.Knowledge.Generation
                         $"the {grammar} grammar at {tag} has productions with no clause attribution");
                 }
 
+                grammars[grammar.ToLowerInvariant()] = Entries(productions);
                 written.Add(await KnowledgeFile.WriteAsync(
                     Path.Combine(outputDirectory.FullName, $"grammar-{grammar.ToLowerInvariant()}.md"),
                     this.reference.Render(grammar, tag, productions),
@@ -132,9 +134,18 @@ namespace Hypha.Knowledge.Generation
                 var productions = this.parser.ParseGraphical(
                     await File.ReadAllTextAsync(graphical.FullName, cancellationToken));
 
+                grammars[GrammarDocument.Graphical] = Entries(productions);
                 written.Add(await KnowledgeFile.WriteAsync(
                     Path.Combine(outputDirectory.FullName, "grammar-graphical.md"),
                     this.reference.RenderGraphical(tag, Upstream.ReleaseRepository, productions),
+                    cancellationToken));
+            }
+
+            if (grammars.Count > 0)
+            {
+                written.Add(await KnowledgeFile.WriteAsync(
+                    this.layout.GrammarIndex(tag).FullName,
+                    GrammarFile.Render(new GrammarDocument(GrammarDocument.CurrentSchemaVersion, tag, grammars)),
                     cancellationToken));
             }
 
@@ -142,5 +153,11 @@ namespace Hypha.Knowledge.Generation
                 ? GenerationResult.Skipped($"no grammar files found under {this.layout.Bnf(tag).FullName}")
                 : GenerationResult.Generated(written)).Report(this.logger, this.Artifact, tag);
         }
+
+        /// <summary>The productions as <c>grammar.json</c> holds them, in the order the grammar declares them.</summary>
+        /// <param name="productions">The parsed productions.</param>
+        /// <returns>The entries.</returns>
+        private static List<GrammarProduction> Entries(IReadOnlyList<Production> productions) =>
+            [.. productions.Select(production => new GrammarProduction(production.Name, production.Clause, production.Produces, production.Body))];
     }
 }

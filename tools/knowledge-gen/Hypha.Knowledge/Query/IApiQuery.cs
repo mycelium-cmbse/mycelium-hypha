@@ -5,6 +5,7 @@ namespace Hypha.Knowledge.Query
 {
     using Hypha.Knowledge.Api.CrossReferences;
     using Hypha.Knowledge.Api.OpenApi;
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.Metamodel;
 
     /// <summary>
@@ -79,5 +80,37 @@ namespace Hypha.Knowledge.Query
         /// The version is not installed, has no default, or its specification index or page is invalid.
         /// </exception>
         QueryResult<SpecificationClause> Clause(string clause, string? version = null);
+
+        /// <summary>
+        /// What changed between two installed API versions: the subject <see cref="DiffSubjects.Api"/> of
+        /// <see cref="IKnowledgeQuery.Diff"/>. Without an <paramref name="area"/> or an
+        /// <paramref name="element"/> the answer is a summary of every area; with either, it also lists the
+        /// changes.
+        /// </summary>
+        /// <param name="from">The older API version.</param>
+        /// <param name="to">The newer API version.</param>
+        /// <param name="area">
+        /// Only this area: <see cref="DiffAreas.Pim"/>, <see cref="DiffAreas.OpenApi"/>,
+        /// <see cref="DiffAreas.CrossReferences"/> or <see cref="DiffAreas.Specification"/>; <c>null</c> for all of them.
+        /// </param>
+        /// <param name="element">
+        /// Only what concerns this element, by its name in either version: a PIM type or operation, a schema,
+        /// an endpoint or a clause number. <c>null</c> for everything.
+        /// </param>
+        /// <param name="offset">How many changes of each area to skip, which is a <see cref="DiffArea.NextOffset"/> of an earlier answer.</param>
+        /// <param name="limit">The most changes listed for each area, or <c>null</c> for all of them.</param>
+        /// <returns>
+        /// The diff, grounded as <see cref="CrossReferences.Provenance.Derived"/> on <paramref name="to"/>;
+        /// <c>null</c> when neither version has <paramref name="element"/>.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="from"/> or <paramref name="to"/> is <c>null</c>, empty or white space,
+        /// <paramref name="element"/> is empty or white space, or there is no such <paramref name="area"/>.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="offset"/> is negative, or <paramref name="limit"/> is less than 1.
+        /// </exception>
+        /// <exception cref="KnowledgeLookupException">Either version is not installed.</exception>
+        QueryResult<VersionDiff> Diff(string from, string to, string? area = null, string? element = null, int offset = 0, int? limit = null);
     }
 }

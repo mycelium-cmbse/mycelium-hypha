@@ -9,10 +9,13 @@ namespace Hypha.Knowledge.Tests
     using System.Linq;
     using System.Threading;
 
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Lookup;
     using Hypha.Knowledge.Query;
     using Hypha.Knowledge.Specification;
+
+    using Moq;
 
     [TestFixture]
     public class SpecificationSearchTests
@@ -299,7 +302,7 @@ namespace Hypha.Knowledge.Tests
             var documents = new DocumentCache();
             var reader = new ConcurrencyReader(new SpecificationReader(documents));
             var query = new KnowledgeQuery(
-                this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), QueryFixture.ExamplesThrough(documents), new MetamodelDiffer(), new CrossReferenceDiffer());
+                this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), QueryFixture.ExamplesThrough(documents), Mock.Of<IVersionDiffer>());
 
             var result = query.SearchSpecification("needle", document: "sysml2", limit: KnowledgeQuery.MaxSearchHits);
 
@@ -330,7 +333,7 @@ namespace Hypha.Knowledge.Tests
             var documents = new DocumentCache();
             var reader = new CountingReader(new SpecificationReader(documents));
             var query = new KnowledgeQuery(
-                this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), QueryFixture.ExamplesThrough(documents), new MetamodelDiffer(), new CrossReferenceDiffer());
+                this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), QueryFixture.ExamplesThrough(documents), Mock.Of<IVersionDiffer>());
 
             var result = query.SearchSpecification("needle", document: "sysml2", limit: KnowledgeQuery.MaxSearchHits);
 
@@ -530,7 +533,7 @@ namespace Hypha.Knowledge.Tests
 
             return (
                 new KnowledgeQuery(
-                    this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), QueryFixture.ExamplesThrough(documents), new MetamodelDiffer(), new CrossReferenceDiffer()),
+                    this.fixture.Layout, this.fixture.ApiLayout, documents, reader, QueryFixture.SearchThrough(reader), QueryFixture.ExamplesThrough(documents), Mock.Of<IVersionDiffer>()),
                 reader);
         }
 

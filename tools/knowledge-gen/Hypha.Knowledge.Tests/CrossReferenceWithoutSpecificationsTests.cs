@@ -87,6 +87,10 @@ namespace Hypha.Knowledge.Tests
 
             public FileInfo Keywords(string tag) => inner.Keywords(tag);
 
+            public FileInfo GrammarIndex(string tag) => inner.GrammarIndex(tag);
+
+            public FileInfo GrammarSchema => inner.GrammarSchema;
+
             public FileInfo MetamodelSchema => inner.MetamodelSchema;
 
             public DirectoryInfo ReleaseSources(string tag) => inner.ReleaseSources(tag);

@@ -86,8 +86,9 @@ namespace Hypha.Tools.Tests
                 new TestCaseData(commandLine, call).SetArgDisplayNames(commandLine);
 
             yield return Case("query releases", mock => mock.Releases());
-            yield return Case("query diff --from A --to B --element E", mock => mock.Diff("A", "B", "E"));
-            yield return Case("query diff --from A --to B", mock => mock.Diff("A", "B", null));
+            yield return Case("query diff --from A --to B --element E", mock => mock.Diff("A", "B", null, null, "E", 0, null));
+            yield return Case("query diff --from A --to B", mock => mock.Diff("A", "B", null, null, null, 0, null));
+            yield return Case("query diff --from A --to B --subject api --area pim --offset 20 --limit 10", mock => mock.Diff("A", "B", "api", "pim", null, 20, 10));
             yield return Case("query subclasses --of U -t T", mock => mock.Subclasses("U", false, "T"));
             yield return Case("query subclasses --of U --concrete-only", mock => mock.Subclasses("U", true, null));
             yield return Case("query ancestors --class C -t T", mock => mock.Ancestors("C", "T"));
@@ -141,6 +142,8 @@ namespace Hypha.Tools.Tests
             yield return Case("query api type --name N --tag V", mock => mock.Type("N", "V"));
             yield return Case("query api operation --name N -t V", mock => mock.Operation("N", "V"));
             yield return Case("query api schema --name N -t V", mock => mock.Schema("N", "V"));
+            yield return Case("query api diff --from A --to B", mock => mock.Diff("A", "B", null, null, 0, null));
+            yield return Case("query api diff --from A --to B --area pim --element E --offset 20 --limit 10", mock => mock.Diff("A", "B", "pim", "E", 20, 10));
             yield return Case("query api clause --clause 7.1", mock => mock.Clause("7.1", null));
         }
 

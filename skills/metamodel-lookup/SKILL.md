@@ -69,7 +69,8 @@ And:
   a time, for documentation wording to quote. When `nextLine` is set, call again with it as
   `startLine`. The same page is the resource `hypha://<tag>/metamodel/<Name>`.
 - `hypha_syntax` for how an element is written: see [Notation](#notation) below.
-- `hypha_diff` with `from`, `to` and optionally `element`: what changed between two installed releases.
+- `hypha_diff` with `from` and `to`: what changed between two installed releases. Give it
+  `area: "metamodel"` to list the changes to the metamodel, and `element` for one metaclass.
 
 ## Questions about many metaclasses
 

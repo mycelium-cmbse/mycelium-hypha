@@ -12,8 +12,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/security-profile/vscode-1.6.0.md` describes extension 1.6.0 with tools 3.0.0 and plugin 4.0.0:
   the hashes of its packages, the same on the Visual Studio Marketplace and Open VSX, of the launcher
   binaries and of the tools archives, whose build provenance all verifies. The index lists it.
+- **The diff covers everything hypha knows about a release, and the Systems Modeling API** (`fixes #372`):
+  `hypha_diff` and `hypha query diff` compared the metamodel and the cross-references only. They now also
+  compare the grammar, the keywords, the standard model library, the example models and the specification.
+  The new `subject` chooses between KerML and SysML (`language`), the SysML v1 to v2 Transformation
+  (`transformation`) and the Systems Modeling API (`api`: the PIM, the OpenAPI document, the
+  cross-references and the specification; also `hypha query api diff`). Without `area` or `element` the
+  answer is a summary of every area, and an area that could not be compared says why. Changes that only
+  touch documentation are told apart, a clause under another number is reported as renumbered, and the
+  specification's text is never in the answer. The new prompt `compare_releases` guides the comparison.
+- **The grammar as data** (`refs #372`): `hypha generate` writes `textual-notation/grammar.json`, every
+  production with its text, clause and metaclass, described by `knowledge/grammar.schema.json`.
 
 ### Changed
+- **`--json` output is ASCII** (`refs #372`): characters outside ASCII are escaped. On Windows a redirected
+  document was written in the console's code page, which turned a bullet in a grammar or specification text
+  into a control character and made the document invalid JSON. Its content is the same once parsed.
+- **The answer of the diff has a new form** (`refs #372`), which breaks a script that reads it: `value` holds
+  `subject`, `subjectsNotCompared`, `from`, `to` and `areas`, each area with its `status`, `counts` and
+  `changes`, in place of `metamodel` and `crossReferences`. A change has the same form in every
+  area, and a property that does not apply is left out. `from` and `to` name the version's folder and no longer the digest of its XMI. Releases whose
+  metamodels cannot be compared no longer fail the whole diff. An installed release has to be generated again
+  (`hypha generate`, or `hypha_install_release`) before its grammar can be compared; everything else works
+  on it as it is.
+- **The advice on missing specification text keeps the default release** (`refs #372`): the commands it names
+  to fetch the PDFs now pass `--no-default`, so following them for an older release no longer makes that
+  release the one every later answer comes from.
 - **The workflows' GitHub Actions are pinned to a commit** (`fixes #369`): they referred to
   GitHub's own actions by a version tag, which can be moved to other code. Every action is now named by
   its full commit SHA, with the version behind it for the reader and for Dependabot, and a test fails for

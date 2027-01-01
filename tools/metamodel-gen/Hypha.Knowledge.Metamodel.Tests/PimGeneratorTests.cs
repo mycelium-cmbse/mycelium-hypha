@@ -14,6 +14,7 @@ namespace Hypha.Knowledge.Metamodel.Tests
     using Hypha.Knowledge;
     using Hypha.Knowledge.Api;
     using Hypha.Knowledge.Api.CrossReferences;
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.Generation;
     using Hypha.Knowledge.Layout;
     using Hypha.Knowledge.Query;
@@ -684,8 +685,9 @@ namespace Hypha.Knowledge.Metamodel.Tests
                 this.layout.VersionManifest.FullName);
 
             var documents = new DocumentCache();
+            var knowledgeLayout = new KnowledgeLayout(this.workspace);
             var project = new ApiQuery(
-                this.layout, new KnowledgeLayout(this.workspace), documents, new SpecificationReader(documents)).PimClass("Project");
+                this.layout, knowledgeLayout, documents, new SpecificationReader(documents), new VersionDiffer(knowledgeLayout, this.layout, [])).PimClass("Project");
 
             Assert.Multiple(() =>
             {

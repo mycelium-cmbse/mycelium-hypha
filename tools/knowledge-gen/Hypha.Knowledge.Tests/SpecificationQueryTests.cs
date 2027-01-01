@@ -359,14 +359,14 @@ namespace Hypha.Knowledge.Tests
             {
                 Assert.That(release.Found, Is.False);
                 Assert.That(release.Available, Is.False);
-                Assert.That(release.Unavailable, Does.Contain($"hypha fetch --tag {QueryFixture.Tag}")
+                Assert.That(release.Unavailable, Does.Contain($"hypha fetch --tag {QueryFixture.Tag} --no-default")
                     .And.Contain($"hypha generate spec --tag {QueryFixture.Tag}"));
                 Assert.That(
                     release.Grounding,
                     Is.EqualTo(new Grounding(
                         Provenance.Normative, QueryFixture.Tag, $"knowledge/{QueryFixture.Tag}/spec/kerml/index.json")));
                 Assert.That(api.Available, Is.False);
-                Assert.That(api.Unavailable, Does.Contain($"hypha api fetch --tag {QueryFixture.ApiVersion}"));
+                Assert.That(api.Unavailable, Does.Contain($"hypha api fetch --tag {QueryFixture.ApiVersion} --no-default"));
                 Assert.That(this.fixture.Query.Clause("sysml2", "8.3.6.3").Found, Is.True, "the other specification is still there");
             });
         }

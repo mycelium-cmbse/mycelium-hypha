@@ -41,6 +41,23 @@ namespace Hypha.Tools.Tests
         }
 
         [Test]
+        public async Task Characters_outside_ascii_are_escaped_so_no_code_page_can_change_them()
+        {
+            const string text = "a \u2022 bullet, \u00e9 and \ud83d\ude00, it's \"quoted\"";
+            using var console = new RecordedConsole(1000);
+
+            await JsonOutput.WriteErrorAsync(text);
+            using var document = JsonDocument.Parse(console.Output);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(console.Output, Does.Contain("\\u2022").And.Contain("it's"));
+                Assert.That(console.Output.All(char.IsAscii), Is.True);
+                Assert.That(document.RootElement.GetProperty("error").GetString(), Is.EqualTo(text));
+            });
+        }
+
+        [Test]
         public async Task Without_json_the_banner_is_shown()
         {
             using var knowledge = new TemporaryKnowledge().Install("2026-09");

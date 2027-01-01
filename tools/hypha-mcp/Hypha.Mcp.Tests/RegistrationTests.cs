@@ -186,7 +186,7 @@ namespace Hypha.Mcp.Tests
             {
                 Assert.That(
                     prompts.Select(prompt => prompt.Name),
-                    Is.EquivalentTo(new[] { "overview", "explain_metaclass", "cite_specification", "validate_notation", "api_lookup" }));
+                    Is.EquivalentTo(new[] { "overview", "explain_metaclass", "cite_specification", "validate_notation", "api_lookup", "compare_releases" }));
                 Assert.That(prompts.Select(prompt => prompt.Description), Is.All.Not.Null.And.All.Length.GreaterThan(30));
                 Assert.That(prompts.SelectMany(prompt => prompt.Arguments ?? []).Select(argument => argument.Required), Is.All.True);
                 Assert.That(prompts.Single(prompt => prompt.Name == "overview").Arguments ?? [], Is.Empty);
@@ -203,6 +203,7 @@ namespace Hypha.Mcp.Tests
                 Hypha.Mcp.Prompts.KnowledgePrompts.CiteSpecification("redefinition"),
                 Hypha.Mcp.Prompts.KnowledgePrompts.ValidateNotation("part def Vehicle;"),
                 Hypha.Mcp.Prompts.KnowledgePrompts.ApiLookup("Which operation creates a project?"),
+                Hypha.Mcp.Prompts.KnowledgePrompts.CompareReleases("What changed between 2026-04 and 2026-07?"),
             };
             var registered = this.Tools.Select(tool => tool.ProtocolTool.Name).ToHashSet();
 
@@ -230,6 +231,7 @@ namespace Hypha.Mcp.Tests
         [TestCase("hypha_spec", "question", typeof(SpecificationQuestion))]
         [TestCase("hypha_api", "question", typeof(ApiQuestion))]
         [TestCase("hypha_lookup", "kind", typeof(KnowledgeKind))]
+        [TestCase("hypha_diff", "subject", typeof(DiffSubject))]
         [TestCase("hypha_install_release", "axis", typeof(VersionAxis))]
         [TestCase("hypha_use_release", "axis", typeof(VersionAxis))]
         [TestCase("hypha_remove_release", "axis", typeof(VersionAxis))]

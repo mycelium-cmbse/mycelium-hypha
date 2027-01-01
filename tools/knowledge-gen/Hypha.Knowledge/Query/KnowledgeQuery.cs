@@ -9,6 +9,7 @@ namespace Hypha.Knowledge.Query
     using System.Linq;
 
     using Hypha.Knowledge.Api;
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Grammar;
     using Hypha.Knowledge.Keywords;
@@ -51,11 +52,8 @@ namespace Hypha.Knowledge.Query
         /// <summary>Searches the example models.</summary>
         private readonly IExampleSearch exampleSearch;
 
-        /// <summary>Compares two releases' metamodels, for the release diff.</summary>
-        private readonly IMetamodelDiffer differ;
-
-        /// <summary>Compares two releases' cross-references, for the release diff.</summary>
-        private readonly ICrossReferenceDiffer crossReferenceDiffer;
+        /// <summary>States what changed between two versions.</summary>
+        private readonly IVersionDiffer differ;
 
         /// <summary>Initializes a new instance of the <see cref="KnowledgeQuery"/> class.</summary>
         /// <param name="layout">Where each release's generated knowledge lives, and which releases are installed.</param>
@@ -64,12 +62,11 @@ namespace Hypha.Knowledge.Query
         /// <param name="specifications">Reads the specification text.</param>
         /// <param name="search">Searches the specification text.</param>
         /// <param name="exampleSearch">Searches the example models.</param>
-        /// <param name="differ">Compares two releases' metamodels, for the release diff.</param>
-        /// <param name="crossReferenceDiffer">Compares two releases' cross-references, for the release diff.</param>
+        /// <param name="differ">States what changed between two versions.</param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="layout"/>, <paramref name="apiLayout"/>, <paramref name="documents"/>,
-        /// <paramref name="specifications"/>, <paramref name="search"/>, <paramref name="exampleSearch"/>,
-        /// <paramref name="differ"/> or <paramref name="crossReferenceDiffer"/> is <c>null</c>.
+        /// <paramref name="specifications"/>, <paramref name="search"/>, <paramref name="exampleSearch"/> or
+        /// <paramref name="differ"/> is <c>null</c>.
         /// </exception>
         public KnowledgeQuery(
             IKnowledgeLayout layout,
@@ -78,8 +75,7 @@ namespace Hypha.Knowledge.Query
             ISpecificationReader specifications,
             ISpecificationSearch search,
             IExampleSearch exampleSearch,
-            IMetamodelDiffer differ,
-            ICrossReferenceDiffer crossReferenceDiffer)
+            IVersionDiffer differ)
         {
             ArgumentNullException.ThrowIfNull(layout);
             ArgumentNullException.ThrowIfNull(apiLayout);
@@ -88,7 +84,6 @@ namespace Hypha.Knowledge.Query
             ArgumentNullException.ThrowIfNull(search);
             ArgumentNullException.ThrowIfNull(exampleSearch);
             ArgumentNullException.ThrowIfNull(differ);
-            ArgumentNullException.ThrowIfNull(crossReferenceDiffer);
 
             this.layout = layout;
             this.apiLayout = apiLayout;
@@ -97,7 +92,6 @@ namespace Hypha.Knowledge.Query
             this.search = search;
             this.exampleSearch = exampleSearch;
             this.differ = differ;
-            this.crossReferenceDiffer = crossReferenceDiffer;
         }
 
         /// <summary>The installed releases and API versions, the default of each, and which artifacts each has generated.</summary>
@@ -829,118 +823,39 @@ namespace Hypha.Knowledge.Query
         }
 
         /// <summary>
-        /// What changed between two installed releases: metaclasses, enumerations and primitive types
-        /// added, removed, renamed or moved, and what changed in the attributes, operations, parameters,
-        /// constraints and literals they own. An element or member is matched on its XMI id, so a rename
-        /// is reported as one, and on its name when the ids differ. The ids normally stay the same, but
-        /// upstream regenerated every one between 2025-04 and 2025-06, so across that gap a rename reads
-        /// as a removal plus an addition. Inherited members are not compared, since they follow from what
-        /// their declaring metaclass owns.
-        /// For the elements found in both releases it also compares the clauses, grammar productions,
-        /// features and examples <c>cross-references.json</c> links them to, when both releases have
-        /// generated it.
+        /// What changed between two installed versions. Without an <paramref name="area"/> or an
+        /// <paramref name="element"/> the answer is a summary: whether each area of the subject is unchanged,
+        /// changed (with the number of changes of each kind) or not compared (with the reason). With either,
+        /// it also lists the changes.
         /// </summary>
-        /// <param name="from">The older release.</param>
-        /// <param name="to">The newer release.</param>
-        /// <param name="element">
-        /// Only the changes to this element and its members, by its name in either release, or <c>null</c>
-        /// for every change.
+        /// <param name="from">The older release, or API version when the subject is <c>api</c>.</param>
+        /// <param name="to">The newer one.</param>
+        /// <param name="subject">
+        /// What to compare: one of <see cref="DiffSubjects.All"/>, or <c>null</c> for
+        /// <see cref="DiffSubjects.Language"/>, which is KerML and SysML.
         /// </param>
+        /// <param name="area">Only this area of the subject, such as <see cref="DiffAreas.Grammar"/>, or <c>null</c> for all of them.</param>
+        /// <param name="element">
+        /// Only what concerns this element, by its name in either version: a metaclass, a qualified library
+        /// name, a production, a keyword, an example or a clause number. <c>null</c> for everything.
+        /// </param>
+        /// <param name="offset">How many changes of each area to skip, which is a <see cref="DiffArea.NextOffset"/> of an earlier answer.</param>
+        /// <param name="limit">The most changes listed for each area, or <c>null</c> for all of them.</param>
         /// <returns>
-        /// Both releases and the changes, sorted by element, member, kind and then field, grounded as
-        /// <see cref="Provenance.Derived"/> on <paramref name="to"/>; empty when nothing changed.
-        /// <c>null</c> when <paramref name="element"/> is in neither release.
+        /// The diff, grounded as <see cref="Provenance.Derived"/> on <paramref name="to"/>; <c>null</c> when
+        /// neither version has <paramref name="element"/>.
         /// </returns>
         /// <exception cref="ArgumentException">
-        /// <paramref name="from"/> or <paramref name="to"/> is <c>null</c>, empty or white space, or
-        /// <paramref name="element"/> is empty or white space.
+        /// <paramref name="from"/> or <paramref name="to"/> is <c>null</c>, empty or white space;
+        /// <paramref name="element"/> is empty or white space; <paramref name="subject"/> is not a subject,
+        /// or does not have <paramref name="area"/>.
         /// </exception>
-        /// <exception cref="KnowledgeLookupException">
-        /// Either release is not installed or has not been generated, its documents are invalid, or the two
-        /// metamodel documents have different schema versions. Two cross-reference documents of different
-        /// schema versions are not an error: the cross-reference part is <c>null</c> instead.
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="offset"/> is negative, or <paramref name="limit"/> is less than 1.
         /// </exception>
-        public QueryResult<ReleaseDiff> Diff(string from, string to, string? element = null)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(from);
-            ArgumentException.ThrowIfNullOrWhiteSpace(to);
-
-            if (element is not null)
-            {
-                ArgumentException.ThrowIfNullOrWhiteSpace(element);
-            }
-
-            var (older, olderGrounding) = this.Graph(from, Provenance.Derived);
-            var (newer, grounding) = this.Graph(to, Provenance.Derived);
-
-            if (!string.Equals(older.SchemaVersion, newer.SchemaVersion, StringComparison.Ordinal))
-            {
-                throw new KnowledgeLookupException(
-                    $"Release '{from}' has metamodel schema {older.SchemaVersion} and '{to}' has {newer.SchemaVersion}, "
-                    + "so they cannot be compared. Regenerate both with the same hypha "
-                    + $"('hypha generate --tag {from}' and 'hypha generate --tag {to}').");
-            }
-
-            var changes = this.differ.Compare(older, newer);
-
-            // The elements renamed between the releases, older name to newer name.
-            var renames = changes
-                .Where(change => change is { Member: null, Kind: MetamodelChange.Renamed })
-                .GroupBy(change => change.From!, StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.First().Element, StringComparer.Ordinal);
-
-            if (element is not null && !Declares(older, element) && !Declares(newer, element))
-            {
-                return new(null, grounding);
-            }
-
-            var crossReferences = this.CompareCrossReferences(from, to, renames);
-
-            if (element is not null)
-            {
-                // An element renamed between the releases is written under its newer name.
-                var renamed = renames.GetValueOrDefault(element);
-
-                bool Concerns(string name) =>
-                    string.Equals(name, element, StringComparison.Ordinal) || string.Equals(name, renamed, StringComparison.Ordinal);
-
-                changes = changes.Where(change => Concerns(change.Element)).ToList();
-                crossReferences = crossReferences?.Where(change => Concerns(change.Element)).ToList();
-            }
-
-            return new(
-                new ReleaseDiff(
-                    new DiffSide(olderGrounding.Release, olderGrounding.Source, older.SourceXmiSha256),
-                    new DiffSide(grounding.Release, grounding.Source, newer.SourceXmiSha256),
-                    changes,
-                    crossReferences),
-                grounding);
-        }
-
-        /// <summary>Compares the cross-references of two releases, when both have generated them.</summary>
-        /// <param name="from">The older release.</param>
-        /// <param name="to">The newer release.</param>
-        /// <param name="renames">The elements renamed between the releases, older name to newer name.</param>
-        /// <returns>
-        /// The changes, or <c>null</c> when either release has no <c>cross-references.json</c> or the two
-        /// have different schema versions, so the metamodel diff is still returned.
-        /// </returns>
-        /// <exception cref="KnowledgeLookupException">A document exists but is invalid.</exception>
-        private IReadOnlyList<CrossReferenceChange>? CompareCrossReferences(
-            string from, string to, IReadOnlyDictionary<string, string> renames)
-        {
-            if (!this.layout.CrossReferences(this.Release(from)).Exists || !this.layout.CrossReferences(this.Release(to)).Exists)
-            {
-                return null;
-            }
-
-            var (older, _) = this.CrossReferences(from);
-            var (newer, _) = this.CrossReferences(to);
-
-            return string.Equals(older.SchemaVersion, newer.SchemaVersion, StringComparison.Ordinal)
-                ? this.crossReferenceDiffer.Compare(older, newer, renames)
-                : null;
-        }
+        /// <exception cref="KnowledgeLookupException">Either version is not installed.</exception>
+        public QueryResult<VersionDiff> Diff(string from, string to, string? subject = null, string? area = null, string? element = null, int offset = 0, int? limit = null) =>
+            this.differ.Diff(from, to, subject, area, element, offset, limit);
 
         /// <summary>One element's entry in the metamodel index: its kind, package, supertypes and page.</summary>
         /// <param name="name">The element's name.</param>
@@ -1173,8 +1088,8 @@ namespace Hypha.Knowledge.Query
                 clause.Trim(),
                 release,
                 $"release {release}",
-                SpecificationCommand(release),
-                SpecificationUnavailable(release, document),
+                SpecificationText.Command(release),
+                SpecificationText.Unavailable(release, document),
                 file => this.Ground(Provenance.Normative, release, file));
         }
 
@@ -1256,7 +1171,7 @@ namespace Hypha.Knowledge.Query
             foreach (var document in SearchedDocuments(kind))
             {
                 var specification = this.specifications.ReadIndex(
-                    this.layout.SpecificationCatalog(release, document), SpecificationCommand(release));
+                    this.layout.SpecificationCatalog(release, document), SpecificationText.Command(release));
 
                 if (specification is not null)
                 {
@@ -1265,7 +1180,7 @@ namespace Hypha.Knowledge.Query
                 }
                 else if (kind is not null)
                 {
-                    unavailable = SpecificationUnavailable(release, document);
+                    unavailable = SpecificationText.Unavailable(release, document);
                 }
             }
 
@@ -1338,16 +1253,16 @@ namespace Hypha.Knowledge.Query
             {
                 var catalog = this.layout.SpecificationCatalog(release, name);
 
-                if (this.specifications.ReadIndex(catalog, SpecificationCommand(release)) is { } index)
+                if (this.specifications.ReadIndex(catalog, SpecificationText.Command(release)) is { } index)
                 {
-                    sources.Add(new SpecificationSource(catalog, index, name, release, SpecificationCommand(release)));
+                    sources.Add(new SpecificationSource(catalog, index, name, release, SpecificationText.Command(release)));
                 }
             }
 
             var grounding = new Grounding(Provenance.Derived, release, this.Relative(this.layout.Knowledge(release).FullName));
 
             return sources.Count == 0
-                ? new(null, grounding, SpecificationUnavailable(release, document))
+                ? new(null, grounding, SpecificationText.Unavailable(release, document))
                 : new(this.search.Search(text, sources, limit), grounding);
         }
 
@@ -1465,16 +1380,16 @@ namespace Hypha.Knowledge.Query
                 case HyphaAddress.Kerml or HyphaAddress.Sysml or HyphaAddress.Transformation:
                 {
                     var index = this.layout.SpecificationCatalog(release, address.Kind);
-                    var specification = this.specifications.ReadIndex(index, SpecificationCommand(release));
+                    var specification = this.specifications.ReadIndex(index, SpecificationText.Command(release));
 
                     if (specification is null)
                     {
-                        return new(null, this.Ground(Provenance.Normative, release, index), SpecificationUnavailable(release, address.Kind));
+                        return new(null, this.Ground(Provenance.Normative, release, index), SpecificationText.Unavailable(release, address.Kind));
                     }
 
                     return specification.TryFind(address.Name, out var number, out var entry)
                         ? this.Resolved(
-                            address with { Name = number }, entry.Title, index.Directory!, entry.File, Provenance.Normative, SpecificationCommand(release))
+                            address with { Name = number }, entry.Title, index.Directory!, entry.File, Provenance.Normative, SpecificationText.Command(release))
                         : new(null, this.Ground(Provenance.Normative, release, index));
                 }
 
@@ -1523,15 +1438,6 @@ namespace Hypha.Knowledge.Query
                 ? SearchMatch.Contains
                 : null;
         }
-
-        /// <summary>Whether a document has a metaclass, enumeration or primitive type of a name.</summary>
-        /// <param name="graph">The document.</param>
-        /// <param name="name">The name.</param>
-        /// <returns><c>true</c> when one of the three has that name.</returns>
-        private static bool Declares(MetamodelDocument graph, string name) =>
-            graph.Classes.Any(node => string.Equals(node.Name, name, StringComparison.Ordinal))
-            || graph.Enumerations.Any(node => string.Equals(node.Name, name, StringComparison.Ordinal))
-            || graph.PrimitiveTypes.Any(node => string.Equals(node.Name, name, StringComparison.Ordinal));
 
         /// <summary>The features a metaclass declares itself, with their types.</summary>
         /// <param name="node">The metaclass.</param>
@@ -1684,27 +1590,6 @@ namespace Hypha.Knowledge.Query
                 ? ReleaseStatus.SpecificationDocuments
                 : ReleaseStatus.AllSpecificationDocuments.Where(document => string.Equals(document, asked, StringComparison.Ordinal));
 
-        /// <summary>The command that generates a release's specification text.</summary>
-        /// <param name="release">The release.</param>
-        /// <returns>The command line.</returns>
-        private static string SpecificationCommand(string release) => $"hypha generate spec --tag {release}";
-
-        /// <summary>Why a release has no specification text, and how to generate it.</summary>
-        /// <param name="release">The release.</param>
-        /// <param name="document">The specification asked for, or <c>null</c> for the language's.</param>
-        /// <returns>The reason, naming the commands to run.</returns>
-        private static string SpecificationUnavailable(string release, string? document)
-        {
-            // A release can hold the language's text and not this one, so it is named. Such a release is in
-            // use already, and adding this text to it must not make it the default.
-            var (text, fetch) = document == ReleaseStatus.TransformationDocument
-                ? ("text of the SysML v1 to v2 Transformation (SysML v2 Part 2)", $"hypha fetch --tag {release} --no-default")
-                : ("specification text", $"hypha fetch --tag {release}");
-
-            return $"The {text} of release {release} has not been generated. It needs the OMG specification "
-                   + $"PDFs: run '{fetch}', then '{SpecificationCommand(release)}'.";
-        }
-
         /// <summary>The metaclass of a given name, or <c>null</c> when the graph has none.</summary>
         /// <param name="graph">The metamodel graph.</param>
         /// <param name="name">The metaclass name.</param>
@@ -1803,12 +1688,7 @@ namespace Hypha.Knowledge.Query
         {
             var release = this.Release(tag);
             var file = this.layout.MetamodelGraph(release);
-            var graph = this.documents.Get(
-                file,
-                ReadContracts.MetamodelGraph,
-                document => document.Classes is not null,
-                ReleaseAxis.Language.NotGenerated("metamodel", release),
-                ReleaseAxis.Language.GenerateCommand(release));
+            var graph = ReleaseIndexes.Graph(this.documents, this.layout, release);
 
             return (graph, this.Ground(tier, release, file));
         }
@@ -1823,12 +1703,7 @@ namespace Hypha.Knowledge.Query
         {
             var release = this.Release(tag);
             var file = this.layout.CrossReferences(release);
-            var document = this.documents.Get(
-                file,
-                ReadContracts.CrossReferences,
-                document => document.Entries is not null,
-                ReleaseAxis.Language.NotGenerated("cross-references", release),
-                ReleaseAxis.Language.GenerateCommand(release));
+            var document = ReleaseIndexes.CrossReferences(this.documents, this.layout, release);
 
             return (document, this.Ground(Provenance.Derived, release, file));
         }
@@ -1843,12 +1718,7 @@ namespace Hypha.Knowledge.Query
         {
             var release = this.Release(tag);
             var file = this.layout.Keywords(release);
-            var document = this.documents.Get(
-                file,
-                ReadContracts.Keywords,
-                document => document.Grammars is not null,
-                ReleaseAxis.Language.NotGenerated("keywords", release),
-                ReleaseAxis.Language.GenerateCommand(release));
+            var document = ReleaseIndexes.Keywords(this.documents, this.layout, release);
 
             return (document, this.Ground(Provenance.Derived, release, file));
         }

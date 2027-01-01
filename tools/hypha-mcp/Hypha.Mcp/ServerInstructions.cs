@@ -67,7 +67,11 @@ namespace Hypha.Mcp
             - hypha_resolve: the generated page a hypha:// address names.
             - hypha_lookup: an element page, a model-library declaration or a worked example model the
               release ships, a page at a time.
-            - hypha_diff: what changed between two installed releases.
+            - hypha_diff: what changed between two installed releases, or two API versions. One call compares one
+              subject: language (KerML and SysML), transformation (SysML v1 to v2) or api. Without area or
+              element it summarises every area; with one it lists the changes. Report an area that is
+              not-compared as such, with its reason: it does not mean that nothing changed. A long list comes
+              in parts: ask for the rest with the nextOffset it gives.
             - hypha_api: the Systems Modeling API: a PIM class, an API type or operation, a REST schema's
               properties, or a clause of the API specification.
 

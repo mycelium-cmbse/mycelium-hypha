@@ -4,11 +4,13 @@
 namespace Hypha.Knowledge.Tests
 {
     using System;
+    using System.Collections.Generic;
     using System.IO;
     using System.Linq;
     using System.Text.Json;
     using System.Text.Json.Nodes;
 
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Lookup;
     using Hypha.Knowledge.Metamodel;
@@ -16,7 +18,7 @@ namespace Hypha.Knowledge.Tests
 
     using Moq;
 
-    // The release diff of #206. The golden metamodel is the older release; each test installs a copy of
+    // The metamodel area of the diff. The golden metamodel is the older release; each test installs a copy of
     // it with a few known edits as the newer one and expects exactly the changes those edits make.
     [TestFixture]
     public class DiffQueryTests
@@ -40,24 +42,22 @@ namespace Hypha.Knowledge.Tests
         {
             this.Install(_ => { });
 
-            Assert.That(this.Diff().Metamodel, Is.Empty);
+            Assert.That(this.Changes(), Is.Empty);
         }
 
         [Test]
         public void Both_releases_are_named_and_the_diff_is_grounded_on_the_newer_one()
         {
-            this.Install(document => document["sourceXmiSha256"] = "newer");
+            this.Install(_ => { });
 
             var result = this.fixture.Query.Diff(QueryFixture.Tag, Newer);
-            var older = JsonNode.Parse(File.ReadAllText(this.fixture.Layout.MetamodelGraph(QueryFixture.Tag).FullName))!;
 
             Assert.Multiple(() =>
             {
-                Assert.That(
-                    result.Value!.From,
-                    Is.EqualTo(new DiffSide(QueryFixture.Tag, $"knowledge/{QueryFixture.Tag}/metamodel/metamodel.json", (string)older["sourceXmiSha256"]!)));
-                Assert.That(result.Value.To, Is.EqualTo(new DiffSide(Newer, $"knowledge/{Newer}/metamodel/metamodel.json", "newer")));
-                Assert.That(result.Grounding, Is.EqualTo(new Grounding(Provenance.Derived, Newer, $"knowledge/{Newer}/metamodel/metamodel.json")));
+                Assert.That(result.Value!.From, Is.EqualTo(new DiffSide(QueryFixture.Tag, $"knowledge/{QueryFixture.Tag}")));
+                Assert.That(result.Value.To, Is.EqualTo(new DiffSide(Newer, $"knowledge/{Newer}")));
+                Assert.That(result.Grounding, Is.EqualTo(new Grounding(Provenance.Derived, Newer, $"knowledge/{Newer}")));
+                Assert.That(this.Area().Source, Is.EqualTo("metamodel/metamodel.json"));
             });
         }
 
@@ -67,8 +67,8 @@ namespace Hypha.Knowledge.Tests
             this.Install(document => Class(document, "PartUsage")["name"] = "Part");
 
             Assert.That(
-                this.Diff().Metamodel,
-                Is.EqualTo(new[] { new MetamodelChange("Part", "class", null, null, "renamed", "name", "PartUsage", "Part") }));
+                this.Changes(),
+                Is.EqualTo(new[] { new VersionChange("Part", "class", null, null, "renamed", "name", "PartUsage", "Part") }));
         }
 
         [Test]
@@ -84,16 +84,16 @@ namespace Hypha.Knowledge.Tests
 
             var expected = new[]
             {
-                new MetamodelChange("Part", "class", null, null, "changed", "isAbstract", "false", "true"),
-                new MetamodelChange("Part", "class", null, null, "renamed", "name", "PartUsage", "Part"),
+                new VersionChange("Part", "class", null, null, "changed", "isAbstract", "false", "true"),
+                new VersionChange("Part", "class", null, null, "renamed", "name", "PartUsage", "Part"),
             };
 
             Assert.Multiple(() =>
             {
-                Assert.That(this.fixture.Query.Diff(QueryFixture.Tag, Newer, "PartUsage").Value!.Metamodel, Is.EqualTo(expected));
-                Assert.That(this.fixture.Query.Diff(QueryFixture.Tag, Newer, "Part").Value!.Metamodel, Is.EqualTo(expected));
-                Assert.That(this.fixture.Query.Diff(QueryFixture.Tag, Newer, "NoSuchElement").Found, Is.False);
-                Assert.That(this.fixture.Query.Diff(QueryFixture.Tag, Newer, "Usage").Value!.Metamodel, Is.Empty);
+                Assert.That(this.Changes("PartUsage"), Is.EqualTo(expected));
+                Assert.That(this.Changes("Part"), Is.EqualTo(expected));
+                Assert.That(this.fixture.Query.Diff(QueryFixture.Tag, Newer, area: DiffAreas.Metamodel, element: "NoSuchElement").Found, Is.False);
+                Assert.That(this.Changes("Usage"), Is.Empty);
             });
         }
 
@@ -120,13 +120,13 @@ namespace Hypha.Knowledge.Tests
             });
 
             Assert.That(
-                this.Diff().Metamodel,
+                this.Changes(),
                 Is.EqualTo(new[]
                 {
-                    new MetamodelChange("AccessKind", "enumeration", null, null, "added", null, null, null),
-                    new MetamodelChange("JoinNode", "class", null, null, "removed", null, null, null),
-                    new MetamodelChange("Real", "primitiveType", null, null, "removed", null, null, null),
-                    new MetamodelChange("WheelUsage", "class", null, null, "added", null, null, null),
+                    new VersionChange("AccessKind", "enumeration", null, null, "added", null, null, null),
+                    new VersionChange("JoinNode", "class", null, null, "removed", null, null, null),
+                    new VersionChange("Real", "primitiveType", null, null, "removed", null, null, null),
+                    new VersionChange("WheelUsage", "class", null, null, "added", null, null, null),
                 }));
         }
 
@@ -144,14 +144,14 @@ namespace Hypha.Knowledge.Tests
             });
 
             Assert.That(
-                this.Diff().Metamodel,
+                this.Changes(),
                 Is.EqualTo(new[]
                 {
-                    new MetamodelChange("Feature", "class", null, null, "changed", "extends", "Type", "Element, Type"),
-                    new MetamodelChange("Feature", "class", null, null, "changed", "isAbstract", "false", "true"),
-                    new MetamodelChange("Feature", "class", null, null, "changed", "package", "KerML::Core::Features", "KerML::Core::Moved"),
-                    new MetamodelChange("Feature", "class", null, null, "changed", "visibility", "public", "private"),
-                    new MetamodelChange("Feature", "class", null, null, "documentation", null, null, null),
+                    new VersionChange("Feature", "class", null, null, "changed", "extends", "Type", "Element, Type"),
+                    new VersionChange("Feature", "class", null, null, "changed", "isAbstract", "false", "true"),
+                    new VersionChange("Feature", "class", null, null, "changed", "package", "KerML::Core::Features", "KerML::Core::Moved"),
+                    new VersionChange("Feature", "class", null, null, "changed", "visibility", "public", "private"),
+                    new VersionChange("Feature", "class", null, null, "documentation", null, null, null),
                 }));
         }
 
@@ -211,14 +211,14 @@ namespace Hypha.Knowledge.Tests
 
             var opposite = older["opposite"] is JsonObject end ? $"{(string?)end["class"] ?? (string?)end["association"]}::{end["feature"]}" : null;
 
-            MetamodelChange Changed(string field, string? from, string? to) =>
+            VersionChange Changed(string field, string? from, string? to) =>
                 new("MultiplicityRange", "class", changed, "attribute", "changed", field, from, to);
 
             var expected = new[]
                 {
-                    new MetamodelChange("MultiplicityRange", "class", removed, "attribute", "removed", null, null, null),
-                    new MetamodelChange("MultiplicityRange", "class", "renamedBound", "attribute", "renamed", "name", renamed, "renamedBound"),
-                    new MetamodelChange("MultiplicityRange", "class", "step", "attribute", "added", null, null, null),
+                    new VersionChange("MultiplicityRange", "class", removed, "attribute", "removed", null, null, null),
+                    new VersionChange("MultiplicityRange", "class", "renamedBound", "attribute", "renamed", "name", renamed, "renamedBound"),
+                    new VersionChange("MultiplicityRange", "class", "step", "attribute", "added", null, null, null),
                     Changed("defaultValue", Value("defaultValue"), "true"),
                     Changed("isComposite", Value("isComposite"), Value("isComposite") == "true" ? "false" : "true"),
                     Changed("isDerived", Value("isDerived"), Value("isDerived") == "true" ? "false" : "true"),
@@ -233,7 +233,7 @@ namespace Hypha.Knowledge.Tests
                     Changed("type", Value("type"), "Boolean"),
                     Changed("upper", Value("upper"), "8"),
                     Changed("visibility", Value("visibility"), "private"),
-                    new MetamodelChange("MultiplicityRange", "class", changed, "attribute", "documentation", null, null, null),
+                    new VersionChange("MultiplicityRange", "class", changed, "attribute", "documentation", null, null, null),
                 }
                 .Where(change => change.Kind != "changed" || change.From != change.To)
                 .OrderBy(change => change.Member, StringComparer.Ordinal)
@@ -241,7 +241,7 @@ namespace Hypha.Knowledge.Tests
                 .ThenBy(change => change.Field ?? string.Empty, StringComparer.Ordinal)
                 .ToList();
 
-            Assert.That(this.Diff().Metamodel, Is.EqualTo(expected));
+            Assert.That(this.Changes(), Is.EqualTo(expected));
         }
 
         [Test]
@@ -264,7 +264,7 @@ namespace Hypha.Knowledge.Tests
                 parameters.Add(lower);
             });
 
-            var changes = this.Diff().Metamodel;
+            var changes = this.Changes();
 
             Assert.Multiple(() =>
             {
@@ -275,9 +275,9 @@ namespace Hypha.Knowledge.Tests
                     changes.Where(change => change.MemberKind == "parameter"),
                     Is.EqualTo(new[]
                     {
-                        new MetamodelChange("MultiplicityRange", "class", "hasBounds(lower)", "parameter", "changed", "position", "0", "1"),
-                        new MetamodelChange("MultiplicityRange", "class", "hasBounds(top)", "parameter", "changed", "position", "1", "0"),
-                        new MetamodelChange("MultiplicityRange", "class", "hasBounds(top)", "parameter", "renamed", "name", "upper", "top"),
+                        new VersionChange("MultiplicityRange", "class", "hasBounds(lower)", "parameter", "changed", "position", "0", "1"),
+                        new VersionChange("MultiplicityRange", "class", "hasBounds(top)", "parameter", "changed", "position", "1", "0"),
+                        new VersionChange("MultiplicityRange", "class", "hasBounds(top)", "parameter", "renamed", "name", "upper", "top"),
                     }));
             });
         }
@@ -295,13 +295,13 @@ namespace Hypha.Knowledge.Tests
             });
 
             Assert.That(
-                this.Diff().Metamodel,
+                this.Changes(),
                 Is.EqualTo(new[]
                 {
-                    new MetamodelChange("MultiplicityRange", "class", "hasBounds(lower)", "parameter", "changed", "direction", "in", "out"),
-                    new MetamodelChange("MultiplicityRange", "class", "hasBounds(lower)", "parameter", "changed", "lower", "1", "0"),
-                    new MetamodelChange("MultiplicityRange", "class", "hasBounds(lower)", "parameter", "changed", "type", "Integer", "Boolean"),
-                    new MetamodelChange("MultiplicityRange", "class", "hasBounds(lower)", "parameter", "changed", "upper", "1", "-1"),
+                    new VersionChange("MultiplicityRange", "class", "hasBounds(lower)", "parameter", "changed", "direction", "in", "out"),
+                    new VersionChange("MultiplicityRange", "class", "hasBounds(lower)", "parameter", "changed", "lower", "1", "0"),
+                    new VersionChange("MultiplicityRange", "class", "hasBounds(lower)", "parameter", "changed", "type", "Integer", "Boolean"),
+                    new VersionChange("MultiplicityRange", "class", "hasBounds(lower)", "parameter", "changed", "upper", "1", "-1"),
                 }));
         }
 
@@ -333,14 +333,14 @@ namespace Hypha.Knowledge.Tests
             });
 
             Assert.That(
-                this.Diff().Metamodel,
+                this.Changes(),
                 Is.EqualTo(new[]
                 {
-                    new MetamodelChange("MultiplicityRange", "class", "evaluate", "operation", "renamed", "name", "valueOf", "evaluate"),
-                    new MetamodelChange("MultiplicityRange", "class", "evaluate(bound)", "parameter", "removed", null, null, null),
-                    new MetamodelChange("MultiplicityRange", "class", "evaluate(extra)", "parameter", "added", null, null, null),
-                    new MetamodelChange("MultiplicityRange", "class", "fresh", "operation", "added", null, null, null),
-                    new MetamodelChange("MultiplicityRange", "class", "hasBounds", "operation", "removed", null, null, null),
+                    new VersionChange("MultiplicityRange", "class", "evaluate", "operation", "renamed", "name", "valueOf", "evaluate"),
+                    new VersionChange("MultiplicityRange", "class", "evaluate(bound)", "parameter", "removed", null, null, null),
+                    new VersionChange("MultiplicityRange", "class", "evaluate(extra)", "parameter", "added", null, null, null),
+                    new VersionChange("MultiplicityRange", "class", "fresh", "operation", "added", null, null, null),
+                    new VersionChange("MultiplicityRange", "class", "hasBounds", "operation", "removed", null, null, null),
                 }));
         }
 
@@ -359,14 +359,14 @@ namespace Hypha.Knowledge.Tests
             });
 
             Assert.That(
-                this.Diff().Metamodel,
+                this.Changes(),
                 Is.EqualTo(new[]
                 {
-                    new MetamodelChange("MultiplicityRange", "class", "valueOf", "operation", "changed", "redefines", null, "Element::effectiveName"),
-                    new MetamodelChange("MultiplicityRange", "class", "valueOf", "operation", "changed", "returnLower", "0", "1"),
-                    new MetamodelChange("MultiplicityRange", "class", "valueOf", "operation", "changed", "returnType", "UnlimitedNatural", "Integer"),
-                    new MetamodelChange("MultiplicityRange", "class", "valueOf", "operation", "changed", "returnUpper", "1", "-1"),
-                    new MetamodelChange("MultiplicityRange", "class", "valueOf", "operation", "documentation", null, null, null),
+                    new VersionChange("MultiplicityRange", "class", "valueOf", "operation", "changed", "redefines", null, "Element::effectiveName"),
+                    new VersionChange("MultiplicityRange", "class", "valueOf", "operation", "changed", "returnLower", "0", "1"),
+                    new VersionChange("MultiplicityRange", "class", "valueOf", "operation", "changed", "returnType", "UnlimitedNatural", "Integer"),
+                    new VersionChange("MultiplicityRange", "class", "valueOf", "operation", "changed", "returnUpper", "1", "-1"),
+                    new VersionChange("MultiplicityRange", "class", "valueOf", "operation", "documentation", null, null, null),
                 }));
         }
 
@@ -387,14 +387,14 @@ namespace Hypha.Knowledge.Tests
             });
 
             Assert.That(
-                this.Diff().Metamodel,
+                this.Changes(),
                 Is.EqualTo(new[]
                 {
-                    new MetamodelChange("PartUsage", "class", "checkPartUsageActorSpecialization", "constraint", "removed", null, null, null),
-                    new MetamodelChange(
+                    new VersionChange("PartUsage", "class", "checkPartUsageActorSpecialization", "constraint", "removed", null, null, null),
+                    new VersionChange(
                         "PartUsage", "class", "checkPartUsageGeneralization", "constraint", "renamed", "name", "checkPartUsageSpecialization", "checkPartUsageGeneralization"),
-                    new MetamodelChange("PartUsage", "class", "checkPartUsageNew", "constraint", "added", null, null, null),
-                    new MetamodelChange("PartUsage", "class", "checkPartUsageStakeholderSpecialization", "constraint", "documentation", null, null, null),
+                    new VersionChange("PartUsage", "class", "checkPartUsageNew", "constraint", "added", null, null, null),
+                    new VersionChange("PartUsage", "class", "checkPartUsageStakeholderSpecialization", "constraint", "documentation", null, null, null),
                 }));
         }
 
@@ -413,11 +413,11 @@ namespace Hypha.Knowledge.Tests
             });
 
             Assert.That(
-                this.Diff().Metamodel,
+                this.Changes(),
                 Is.EqualTo(new[]
                 {
-                    new MetamodelChange("MultiplicityRange", "class", "lowerBound", "attribute", "added", null, null, null),
-                    new MetamodelChange("MultiplicityRange", "class", "minimum", "attribute", "renamed", "name", "lowerBound", "minimum"),
+                    new VersionChange("MultiplicityRange", "class", "lowerBound", "attribute", "added", null, null, null),
+                    new VersionChange("MultiplicityRange", "class", "minimum", "attribute", "renamed", "name", "lowerBound", "minimum"),
                 }));
         }
 
@@ -445,7 +445,7 @@ namespace Hypha.Knowledge.Tests
                 attributes.Insert(1, first);
             });
 
-            Assert.That(this.Diff().Metamodel, Is.Empty);
+            Assert.That(this.Changes(), Is.Empty);
         }
 
         [Test]
@@ -462,11 +462,11 @@ namespace Hypha.Knowledge.Tests
             Assert.Multiple(() =>
             {
                 Assert.That(
-                    this.fixture.Query.Diff(QueryFixture.Tag, Newer, "Real").Value!.Metamodel,
-                    Is.EqualTo(new[] { new MetamodelChange("Real", "primitiveType", null, null, "removed", null, null, null) }));
+                    this.Changes("Real"),
+                    Is.EqualTo(new[] { new VersionChange("Real", "primitiveType", null, null, "removed", null, null, null) }));
                 Assert.That(
-                    this.fixture.Query.Diff(QueryFixture.Tag, Newer, "VisibilityKind").Value!.Metamodel,
-                    Is.EqualTo(new[] { new MetamodelChange("VisibilityKind", "enumeration", "private", "literal", "documentation", null, null, null) }));
+                    this.Changes("VisibilityKind"),
+                    Is.EqualTo(new[] { new VersionChange("VisibilityKind", "enumeration", "private", "literal", "documentation", null, null, null) }));
             });
         }
 
@@ -475,15 +475,15 @@ namespace Hypha.Knowledge.Tests
         {
             this.Install(document => document["classes"]!.AsArray().Remove(Class(document, "JoinNode")));
 
-            var reverse = this.fixture.Query.Diff(Newer, QueryFixture.Tag).Value!;
+            var reverse = this.fixture.Query.Diff(Newer, QueryFixture.Tag, area: DiffAreas.Metamodel).Value!;
 
             Assert.Multiple(() =>
             {
                 Assert.That(reverse.From.Release, Is.EqualTo(Newer));
                 Assert.That(reverse.To.Release, Is.EqualTo(QueryFixture.Tag));
                 Assert.That(
-                    reverse.Metamodel,
-                    Is.EqualTo(new[] { new MetamodelChange("JoinNode", "class", null, null, "added", null, null, null) }));
+                    reverse.Areas.Single().Changes,
+                    Is.EqualTo(new[] { new VersionChange("JoinNode", "class", null, null, "added", null, null, null) }));
             });
         }
 
@@ -504,7 +504,7 @@ namespace Hypha.Knowledge.Tests
             });
 
             var constraint = (string)Class(this.Older(), "PartUsage")["constraints"]![0]!["name"]!;
-            var changes = this.Diff().Metamodel;
+            var changes = this.Changes();
 
             Assert.Multiple(() =>
             {
@@ -515,9 +515,9 @@ namespace Hypha.Knowledge.Tests
                     changes.Where(change => change.Element == "VisibilityKind"),
                     Is.EqualTo(new[]
                     {
-                        new MetamodelChange("VisibilityKind", "enumeration", "package", "literal", "added", null, null, null),
-                        new MetamodelChange("VisibilityKind", "enumeration", "private", "literal", "documentation", null, null, null),
-                        new MetamodelChange("VisibilityKind", "enumeration", "protected", "literal", "removed", null, null, null),
+                        new VersionChange("VisibilityKind", "enumeration", "package", "literal", "added", null, null, null),
+                        new VersionChange("VisibilityKind", "enumeration", "private", "literal", "documentation", null, null, null),
+                        new VersionChange("VisibilityKind", "enumeration", "protected", "literal", "removed", null, null, null),
                     }));
             });
         }
@@ -531,7 +531,7 @@ namespace Hypha.Knowledge.Tests
                 Class(document, "PartUsage")["ownedAttributes"]![0]!["xmiId"] = "regenerated-attribute";
             });
 
-            Assert.That(this.Diff().Metamodel, Is.Empty);
+            Assert.That(this.Changes(), Is.Empty);
         }
 
         [Test]
@@ -539,17 +539,20 @@ namespace Hypha.Knowledge.Tests
         {
             this.Install(document => Class(document, "PartUsage")["inheritedAttributes"]![0]!["lower"] = 5);
 
-            Assert.That(this.Diff().Metamodel, Is.Empty);
+            Assert.That(this.Changes(), Is.Empty);
         }
 
         [Test]
-        public void Releases_of_different_schema_versions_are_refused()
+        public void Releases_of_different_schema_versions_are_not_compared()
         {
             this.Install(document => document["schemaVersion"] = "9.9.9");
 
-            Assert.That(
-                () => this.Diff(),
-                Throws.TypeOf<KnowledgeLookupException>().With.Message.Contains("9.9.9").And.Message.Contains($"hypha generate --tag {Newer}"));
+            Assert.Multiple(() =>
+            {
+                Assert.That(this.Area().Status, Is.EqualTo(DiffArea.NotCompared));
+                Assert.That(this.Area().Reason, Does.Contain("9.9.9").And.Contain($"hypha generate --tag {Newer}"));
+                Assert.That(this.Area().Changes, Is.Null);
+            });
         }
 
         [Test]
@@ -565,22 +568,28 @@ namespace Hypha.Knowledge.Tests
                 Assert.That(() => query.Diff(QueryFixture.Tag, null!), Throws.ArgumentNullException);
                 Assert.That(() => query.Diff(" ", Newer), Throws.ArgumentException);
                 Assert.That(() => query.Diff(QueryFixture.Tag, ""), Throws.ArgumentException);
-                Assert.That(() => query.Diff(QueryFixture.Tag, Newer, " "), Throws.ArgumentException);
+                Assert.That(() => query.Diff(QueryFixture.Tag, Newer, element: " "), Throws.ArgumentException);
             });
         }
 
         [Test]
         public void The_query_compares_through_the_differ_it_is_given()
         {
-            this.Install(_ => { });
-            var change = new MetamodelChange("Stub", "class", null, null, MetamodelChange.Added, null, null, null);
-            var differ = new Mock<IMetamodelDiffer>();
-            differ.Setup(mock => mock.Compare(It.IsAny<MetamodelDocument>(), It.IsAny<MetamodelDocument>())).Returns(new[] { change });
+            var answer = new QueryResult<VersionDiff>(null, new Grounding(Provenance.Derived, Newer, "stub"));
+            var differ = new Mock<IVersionDiffer>();
+            differ.Setup(mock => mock.Diff("A", "B", "transformation", "specification", "7.1", 2, 3)).Returns(answer);
+            differ.Setup(mock => mock.Diff("A", "B", "api", "pim", "Commit", 4, 5)).Returns(answer);
+            var documents = this.fixture.Documents;
+            var specifications = new SpecificationReader(documents);
             var query = new KnowledgeQuery(
-                this.fixture.Layout, this.fixture.ApiLayout, this.fixture.Documents, new SpecificationReader(this.fixture.Documents), Mock.Of<ISpecificationSearch>(), Mock.Of<IExampleSearch>(), differ.Object, new CrossReferenceDiffer());
+                this.fixture.Layout, this.fixture.ApiLayout, documents, specifications, Mock.Of<ISpecificationSearch>(), Mock.Of<IExampleSearch>(), differ.Object);
+            var api = new ApiQuery(this.fixture.ApiLayout, this.fixture.Layout, documents, specifications, differ.Object);
 
-            Assert.That(query.Diff(QueryFixture.Tag, Newer).Value!.Metamodel, Is.EqualTo(new[] { change }));
-            differ.Verify(mock => mock.Compare(It.IsAny<MetamodelDocument>(), It.IsAny<MetamodelDocument>()), Times.Once);
+            Assert.Multiple(() =>
+            {
+                Assert.That(query.Diff("A", "B", "transformation", "specification", "7.1", 2, 3), Is.SameAs(answer));
+                Assert.That(api.Diff("A", "B", "pim", "Commit", 4, 5), Is.SameAs(answer));
+            });
         }
 
         [Test]
@@ -599,14 +608,16 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
-        public void A_metamodel_without_member_ids_is_refused_and_says_to_regenerate()
+        public void A_metamodel_without_member_ids_is_not_compared_and_says_to_regenerate()
         {
             // A release generated before schema 2.1.0 has no XMI id on its members.
             this.Install(document => Class(document, "PartUsage")["ownedAttributes"]![0]!.AsObject().Remove("xmiId"));
 
-            Assert.That(
-                () => this.Diff(),
-                Throws.TypeOf<KnowledgeLookupException>().With.Message.Contains($"hypha generate --tag {Newer}"));
+            Assert.Multiple(() =>
+            {
+                Assert.That(this.Area().Status, Is.EqualTo(DiffArea.NotCompared));
+                Assert.That(this.Area().Reason, Does.Contain($"hypha generate --tag {Newer}"));
+            });
         }
 
         private static JsonNode Class(JsonNode document, string name) =>
@@ -621,7 +632,10 @@ namespace Hypha.Knowledge.Tests
         private static JsonObject Reference(string owner, string feature) =>
             new() { ["class"] = owner, ["association"] = null, ["feature"] = feature };
 
-        private ReleaseDiff Diff() => this.fixture.Query.Diff(QueryFixture.Tag, Newer).Value!;
+        private DiffArea Area(string? element = null) =>
+            this.fixture.Query.Diff(QueryFixture.Tag, Newer, area: DiffAreas.Metamodel, element: element).Value!.Areas.Single();
+
+        private IReadOnlyList<VersionChange> Changes(string? element = null) => this.Area(element).Changes!;
 
         private JsonNode Older() => JsonNode.Parse(File.ReadAllText(this.fixture.Layout.MetamodelGraph(QueryFixture.Tag).FullName))!;
 

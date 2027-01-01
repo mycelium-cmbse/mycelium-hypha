@@ -11,6 +11,7 @@ namespace Hypha.Knowledge.Query
     using Hypha.Knowledge.Api;
     using Hypha.Knowledge.Api.CrossReferences;
     using Hypha.Knowledge.Api.OpenApi;
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Layout;
     using Hypha.Knowledge.Lookup;
@@ -41,27 +42,37 @@ namespace Hypha.Knowledge.Query
         /// <summary>Reads the specification text.</summary>
         private readonly ISpecificationReader specifications;
 
+        /// <summary>States what changed between two versions.</summary>
+        private readonly IVersionDiffer differ;
+
         /// <summary>Initializes a new instance of the <see cref="ApiQuery"/> class.</summary>
         /// <param name="layout">Where each API version's generated knowledge lives, and which versions are installed.</param>
         /// <param name="knowledgeLayout">The knowledge layout, whose output root the grounding names files relative to.</param>
         /// <param name="documents">The documents read so far, shared with the other queries.</param>
         /// <param name="specifications">Reads the specification text.</param>
+        /// <param name="differ">States what changed between two versions.</param>
         /// <exception cref="ArgumentNullException">
-        /// <paramref name="layout"/>, <paramref name="knowledgeLayout"/>, <paramref name="documents"/> or
-        /// <paramref name="specifications"/> is <c>null</c>.
+        /// <paramref name="layout"/>, <paramref name="knowledgeLayout"/>, <paramref name="documents"/>,
+        /// <paramref name="specifications"/> or <paramref name="differ"/> is <c>null</c>.
         /// </exception>
         public ApiQuery(
-            IApiLayout layout, IKnowledgeLayout knowledgeLayout, IDocumentCache documents, ISpecificationReader specifications)
+            IApiLayout layout,
+            IKnowledgeLayout knowledgeLayout,
+            IDocumentCache documents,
+            ISpecificationReader specifications,
+            IVersionDiffer differ)
         {
             ArgumentNullException.ThrowIfNull(layout);
             ArgumentNullException.ThrowIfNull(knowledgeLayout);
             ArgumentNullException.ThrowIfNull(documents);
             ArgumentNullException.ThrowIfNull(specifications);
+            ArgumentNullException.ThrowIfNull(differ);
 
             this.layout = layout;
             this.knowledgeLayout = knowledgeLayout;
             this.documents = documents;
             this.specifications = specifications;
+            this.differ = differ;
         }
 
         /// <summary>A PIM class with its owned and inherited attributes and its operations.</summary>
@@ -80,12 +91,7 @@ namespace Hypha.Knowledge.Query
 
             var resolved = this.Version(version);
             var file = this.layout.PimGraph(resolved);
-            var graph = this.documents.Get(
-                file,
-                ReadContracts.MetamodelGraph,
-                document => document.Classes is not null,
-                ReleaseAxis.Api.NotGenerated("PIM", resolved),
-                ReleaseAxis.Api.GenerateCommand(resolved));
+            var graph = ApiIndexes.Pim(this.documents, this.layout, resolved);
 
             var node = graph.Classes.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, name, StringComparison.Ordinal));
@@ -160,12 +166,7 @@ namespace Hypha.Knowledge.Query
 
             var resolved = this.Version(version);
             var file = this.layout.OpenApiIndex(resolved);
-            var index = this.documents.Get(
-                file,
-                ReadContracts.OpenApiIndex,
-                document => document.Schemas is not null,
-                ReleaseAxis.Api.NotGenerated("REST schemas", resolved),
-                ReleaseAxis.Api.GenerateCommand(resolved));
+            var index = ApiIndexes.OpenApi(this.documents, this.layout, resolved);
 
             return new(index.Schemas.GetValueOrDefault(name), this.Ground(Provenance.Model, resolved, file));
         }
@@ -188,7 +189,6 @@ namespace Hypha.Knowledge.Query
             ArgumentException.ThrowIfNullOrWhiteSpace(clause);
 
             var resolved = this.Version(version);
-            var command = $"hypha api generate spec --tag {resolved}";
 
             return this.specifications.Read(
                 this.layout.SpecificationCatalog(resolved),
@@ -196,11 +196,43 @@ namespace Hypha.Knowledge.Query
                 clause.Trim(),
                 resolved,
                 $"API version {resolved}",
-                command,
-                $"The specification text of API version {resolved} has not been generated. It needs the OMG "
-                + $"specification PDF: run 'hypha api fetch --tag {resolved}', then '{command}'.",
+                SpecificationText.ApiCommand(resolved),
+                SpecificationText.ApiUnavailable(resolved),
                 file => this.Ground(Provenance.Normative, resolved, file));
         }
+
+        /// <summary>
+        /// What changed between two installed API versions: the subject <see cref="DiffSubjects.Api"/> of
+        /// <see cref="IKnowledgeQuery.Diff"/>. Without an <paramref name="area"/> or an
+        /// <paramref name="element"/> the answer is a summary of every area; with either, it also lists the
+        /// changes.
+        /// </summary>
+        /// <param name="from">The older API version.</param>
+        /// <param name="to">The newer API version.</param>
+        /// <param name="area">
+        /// Only this area: <see cref="DiffAreas.Pim"/>, <see cref="DiffAreas.OpenApi"/>,
+        /// <see cref="DiffAreas.CrossReferences"/> or <see cref="DiffAreas.Specification"/>; <c>null</c> for all of them.
+        /// </param>
+        /// <param name="element">
+        /// Only what concerns this element, by its name in either version: a PIM type or operation, a schema,
+        /// an endpoint or a clause number. <c>null</c> for everything.
+        /// </param>
+        /// <param name="offset">How many changes of each area to skip, which is a <see cref="DiffArea.NextOffset"/> of an earlier answer.</param>
+        /// <param name="limit">The most changes listed for each area, or <c>null</c> for all of them.</param>
+        /// <returns>
+        /// The diff, grounded as <see cref="Provenance.Derived"/> on <paramref name="to"/>;
+        /// <c>null</c> when neither version has <paramref name="element"/>.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="from"/> or <paramref name="to"/> is <c>null</c>, empty or white space,
+        /// <paramref name="element"/> is empty or white space, or there is no such <paramref name="area"/>.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="offset"/> is negative, or <paramref name="limit"/> is less than 1.
+        /// </exception>
+        /// <exception cref="KnowledgeLookupException">Either version is not installed.</exception>
+        public QueryResult<VersionDiff> Diff(string from, string to, string? area = null, string? element = null, int offset = 0, int? limit = null) =>
+            this.differ.Diff(from, to, DiffSubjects.Api, area, element, offset, limit);
 
         /// <summary>Reads an API version's <c>cross-references.json</c>.</summary>
         /// <param name="version">The API version, or <c>null</c> for the default.</param>
@@ -212,12 +244,7 @@ namespace Hypha.Knowledge.Query
         {
             var resolved = this.Version(version);
             var file = this.layout.CrossReferences(resolved);
-            var document = this.documents.Get(
-                file,
-                ReadContracts.ApiCrossReferences,
-                document => document.Types is not null && document.Operations is not null,
-                ReleaseAxis.Api.NotGenerated("cross-references", resolved),
-                ReleaseAxis.Api.GenerateCommand(resolved));
+            var document = ApiIndexes.CrossReferences(this.documents, this.layout, resolved);
 
             return (document, this.Ground(Provenance.Derived, resolved, file));
         }

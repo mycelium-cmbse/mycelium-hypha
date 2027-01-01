@@ -150,12 +150,24 @@ namespace Hypha.Tools.Commands
             this.Verb(this, "releases", "The installed releases and API versions, the defaults, and what each has generated", null,
                 question => Node(question.Knowledge.Releases()));
 
-            var from = Required("--from", "The older release, such as 2026-02.");
-            var to = Required("--to", "The newer release, such as 2026-05.");
-            var element = Optional("--element", "Only this element, by its name in either release.");
-            this.Verb(this, "diff", "What changed in the metamodel and the cross-references between two installed releases", null,
-                question => Node(question.Knowledge.Diff(question.Get(from)!, question.Get(to)!, question.Get(element))),
-                from, to, element);
+            var from = Required("--from", "The older release, such as 2026-02, or API version for the subject api.");
+            var to = Required("--to", "The newer release, such as 2026-05, or API version for the subject api.");
+            var subject = Optional(
+                "--subject",
+                "What to compare: language (KerML and SysML, the default), transformation (SysML v1 to v2) or api (the Systems Modeling API).");
+            var area = Optional(
+                "--area",
+                "List the changes in this area: metamodel, cross-references, grammar, keywords, library, examples or specification for language; "
+                + "specification for transformation; pim, openapi, cross-references or specification for api.");
+            var element = Optional(
+                "--element",
+                "List only what concerns this element, by its name in either version: a metaclass, library declaration, production, keyword, example or clause number.");
+            var offset = new Option<int>("--offset") { Description = "How many changes of each area to skip: the nextOffset of an earlier answer.", DefaultValueFactory = _ => 0 };
+            var limit = new Option<int?>("--limit") { Description = "The most changes listed for each area. All of them when omitted." };
+            this.Verb(this, "diff", "What changed between two installed releases or API versions: a summary of every area, or the changes of one", null,
+                question => Node(question.Knowledge.Diff(
+                    question.Get(from)!, question.Get(to)!, question.Get(subject), question.Get(area), question.Get(element), question.Get(offset), question.Get(limit))),
+                from, to, subject, area, element, offset, limit);
         }
 
         /// <summary>Adds the verbs about one metaclass and its place in the hierarchy.</summary>
@@ -379,6 +391,19 @@ namespace Hypha.Tools.Commands
         {
             var api = new Command("api", "Answer a question about a Systems Modeling API version");
 
+            var from = Required("--from", "The older API version, such as 2025-02.");
+            var to = Required("--to", "The newer API version, such as 2026-04.");
+            var area = Optional("--area", "List the changes in this area: pim, openapi, cross-references or specification.");
+            var element = Optional(
+                "--element",
+                "List only what concerns this element, by its name in either version: a PIM type, an operation as Type.operation, a schema, an endpoint or a clause number.");
+            var offset = new Option<int>("--offset") { Description = "How many changes of each area to skip: the nextOffset of an earlier answer.", DefaultValueFactory = _ => 0 };
+            var limit = new Option<int?>("--limit") { Description = "The most changes listed for each area. All of them when omitted." };
+            this.Verb(api, "diff", "What changed between two installed API versions: a summary of every area, or the changes of one", null,
+                question => Node(question.Api.Diff(
+                    question.Get(from)!, question.Get(to)!, question.Get(area), question.Get(element), question.Get(offset), question.Get(limit))),
+                from, to, area, element, offset, limit);
+
             var className = Required("--name", "The PIM class, such as Project.");
             this.Verb(api, "pim-class", "A class of the API's platform-independent model", ApiVersion,
                 question => Node(question.Api.PimClass(question.Get(className)!, question.Tag)),
@@ -485,8 +510,7 @@ namespace Hypha.Tools.Commands
 
                 if (json)
                 {
-                    await AnsiConsole.Console.Profile.Out.Writer.WriteLineAsync(result.ToJsonString(JsonOutput.Format));
-                    await AnsiConsole.Console.Profile.Out.Writer.FlushAsync(cancellationToken);
+                    await JsonOutput.WriteAsync(result);
                 }
                 else
                 {

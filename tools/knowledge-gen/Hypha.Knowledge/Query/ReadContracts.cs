@@ -10,6 +10,7 @@ namespace Hypha.Knowledge.Query
     using Hypha.Knowledge.Api.CrossReferences;
     using Hypha.Knowledge.Api.OpenApi;
     using Hypha.Knowledge.CrossReferences;
+    using Hypha.Knowledge.Grammar;
     using Hypha.Knowledge.Keywords;
     using Hypha.Knowledge.Metamodel;
     using Hypha.Knowledge.ModelLibrary;
@@ -45,6 +46,10 @@ namespace Hypha.Knowledge.Query
         /// <summary>Gets the contract for the model library's <c>index.json</c>.</summary>
         public static JsonTypeInfo<ModelLibraryDocument> ModelLibrary { get; } =
             new ModelLibraryJsonContext(Strict(requireMembers: true)).ModelLibraryDocument;
+
+        /// <summary>Gets the contract for a release's <c>textual-notation/grammar.json</c>.</summary>
+        public static JsonTypeInfo<GrammarDocument> Grammar { get; } =
+            new GrammarJsonContext(Strict(requireMembers: true)).GrammarDocument;
 
         /// <summary>Gets the contract for a release's <c>textual-notation/keywords.json</c>.</summary>
         public static JsonTypeInfo<KeywordDocument> Keywords { get; } =

@@ -5,6 +5,7 @@ namespace Hypha.Knowledge.Query
 {
     using System.Collections.Generic;
 
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Metamodel;
     using Hypha.Knowledge.ModelLibrary;
@@ -303,37 +304,38 @@ namespace Hypha.Knowledge.Query
         QueryResult<IReadOnlyList<Contribution>> Contributors(string className, string feature, string? tag = null);
 
         /// <summary>
-        /// What changed between two installed releases: metaclasses, enumerations and primitive types
-        /// added, removed, renamed or moved, and what changed in the attributes, operations, parameters,
-        /// constraints and literals they own. An element or member is matched on its XMI id, so a rename
-        /// is reported as one, and on its name when the ids differ. The ids normally stay the same, but
-        /// upstream regenerated every one between 2025-04 and 2025-06, so across that gap a rename reads
-        /// as a removal plus an addition. Inherited members are not compared.
-        /// For the elements found in both releases it also compares the clauses, grammar productions,
-        /// features and examples <c>cross-references.json</c> links them to, when both releases have
-        /// generated it.
+        /// What changed between two installed versions. Without an <paramref name="area"/> or an
+        /// <paramref name="element"/> the answer is a summary: whether each area of the subject is unchanged,
+        /// changed (with the number of changes of each kind) or not compared (with the reason). With either,
+        /// it also lists the changes.
         /// </summary>
-        /// <param name="from">The older release.</param>
-        /// <param name="to">The newer release.</param>
-        /// <param name="element">
-        /// Only the changes to this element and its members, by its name in either release, or <c>null</c>
-        /// for every change.
+        /// <param name="from">The older release, or API version when the subject is <c>api</c>.</param>
+        /// <param name="to">The newer one.</param>
+        /// <param name="subject">
+        /// What to compare: one of <see cref="DiffSubjects.All"/>, or <c>null</c> for
+        /// <see cref="DiffSubjects.Language"/>, which is KerML and SysML.
         /// </param>
+        /// <param name="area">Only this area of the subject, such as <see cref="DiffAreas.Grammar"/>, or <c>null</c> for all of them.</param>
+        /// <param name="element">
+        /// Only what concerns this element, by its name in either version: a metaclass, a qualified library
+        /// name, a production, a keyword, an example or a clause number. <c>null</c> for everything.
+        /// </param>
+        /// <param name="offset">How many changes of each area to skip, which is a <see cref="DiffArea.NextOffset"/> of an earlier answer.</param>
+        /// <param name="limit">The most changes listed for each area, or <c>null</c> for all of them.</param>
         /// <returns>
-        /// Both releases and the changes, sorted by element, member, kind and then field, grounded as
-        /// derived on <paramref name="to"/>; empty when nothing changed. <c>null</c> when
-        /// <paramref name="element"/> is in neither release.
+        /// The diff, grounded as <see cref="Provenance.Derived"/> on <paramref name="to"/>; <c>null</c> when
+        /// neither version has <paramref name="element"/>.
         /// </returns>
-        /// <exception cref="System.ArgumentException">
-        /// <paramref name="from"/> or <paramref name="to"/> is <c>null</c>, empty or white space, or
-        /// <paramref name="element"/> is empty or white space.
+        /// <exception cref="ArgumentException">
+        /// <paramref name="from"/> or <paramref name="to"/> is <c>null</c>, empty or white space;
+        /// <paramref name="element"/> is empty or white space; <paramref name="subject"/> is not a subject,
+        /// or does not have <paramref name="area"/>.
         /// </exception>
-        /// <exception cref="Lookup.KnowledgeLookupException">
-        /// Either release is not installed or has not been generated, its documents are invalid, or the two
-        /// metamodel documents have different schema versions. Two cross-reference documents of different
-        /// schema versions are not an error: the cross-reference part is <c>null</c> instead.
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="offset"/> is negative, or <paramref name="limit"/> is less than 1.
         /// </exception>
-        QueryResult<ReleaseDiff> Diff(string from, string to, string? element = null);
+        /// <exception cref="KnowledgeLookupException">Either version is not installed.</exception>
+        QueryResult<VersionDiff> Diff(string from, string to, string? subject = null, string? area = null, string? element = null, int offset = 0, int? limit = null);
 
         /// <summary>One element's entry in the metamodel index: its kind, package, supertypes and page.</summary>
         /// <param name="name">The element's name.</param>

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Starion Group S.A.
 // SPDX-License-Identifier: Apache-2.0
 
-namespace Hypha.Knowledge.Query
+namespace Hypha.Knowledge.Comparison
 {
     using System;
     using System.Collections.Generic;
@@ -22,17 +22,21 @@ namespace Hypha.Knowledge.Query
         /// <param name="to">The newer document.</param>
         /// <returns>The changes, sorted by element, element kind, member, member kind, kind and then field.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="from"/> or <paramref name="to"/> is <c>null</c>.</exception>
-        public IReadOnlyList<MetamodelChange> Compare(MetamodelDocument from, MetamodelDocument to)
+        public IReadOnlyList<VersionChange> Compare(MetamodelDocument from, MetamodelDocument to)
         {
             ArgumentNullException.ThrowIfNull(from);
             ArgumentNullException.ThrowIfNull(to);
 
-            var changes = new List<MetamodelChange>();
+            var changes = new List<VersionChange>();
 
             Elements(changes, "class", from.Classes, to.Classes, node => node.XmiId, node => node.Name, CompareClass);
             Elements(changes, "enumeration", from.Enumerations, to.Enumerations, node => node.XmiId, node => node.Name, CompareEnumeration);
             Elements(
                 changes, "primitiveType", from.PrimitiveTypes, to.PrimitiveTypes, node => node.XmiId, node => node.Name, ComparePrimitiveType);
+
+            // Only the platform-independent model of the Systems Modeling API has these two.
+            Elements(changes, "interface", from.Interfaces ?? [], to.Interfaces ?? [], node => node.XmiId, node => node.Name, CompareInterface);
+            Elements(changes, "dataType", from.DataTypes ?? [], to.DataTypes ?? [], node => node.XmiId, node => node.Name, ComparePrimitiveType);
 
             return changes
                 .OrderBy(change => change.Element, StringComparer.Ordinal)
@@ -112,32 +116,32 @@ namespace Hypha.Knowledge.Query
         /// <param name="name">The name of an element.</param>
         /// <param name="compare">Compares the fields and members of an element found in both.</param>
         private static void Elements<T>(
-            List<MetamodelChange> changes,
+            List<VersionChange> changes,
             string kind,
             IReadOnlyList<T> from,
             IReadOnlyList<T> to,
             Func<T, string> id,
             Func<T, string> name,
-            Action<Scope, T, T> compare)
+            Action<ChangeScope, T, T> compare)
             where T : class
         {
             foreach (var (older, newer) in Match(from, to, id, name))
             {
                 if (newer is null)
                 {
-                    new Scope(changes, name(older!), kind, null, null).Add(MetamodelChange.Removed);
+                    new ChangeScope(changes, name(older!), kind).Add(VersionChange.Removed);
                     continue;
                 }
 
-                var scope = new Scope(changes, name(newer), kind, null, null);
+                var scope = new ChangeScope(changes, name(newer), kind);
 
                 if (older is null)
                 {
-                    scope.Add(MetamodelChange.Added);
+                    scope.Add(VersionChange.Added);
                     continue;
                 }
 
-                scope.Field(MetamodelChange.Renamed, "name", name(older), name(newer));
+                scope.Field(VersionChange.Renamed, "name", name(older), name(newer));
                 compare(scope, older, newer);
             }
         }
@@ -153,21 +157,21 @@ namespace Hypha.Knowledge.Query
         /// <param name="label">How a member's name is written in a change.</param>
         /// <param name="compare">Compares the fields of a member found in both.</param>
         private static void Members<T>(
-            Scope element,
+            ChangeScope element,
             string kind,
             IReadOnlyList<T> from,
             IReadOnlyList<T> to,
             Func<T, string> id,
             Func<T, string> name,
             Func<string, string> label,
-            Action<Scope, T, T> compare)
+            Action<ChangeScope, T, T> compare)
             where T : class
         {
             foreach (var (older, newer) in Match(from, to, id, name))
             {
                 if (newer is null)
                 {
-                    element.Member(label(name(older!)), kind).Add(MetamodelChange.Removed);
+                    element.Member(label(name(older!)), kind).Add(VersionChange.Removed);
                     continue;
                 }
 
@@ -175,11 +179,11 @@ namespace Hypha.Knowledge.Query
 
                 if (older is null)
                 {
-                    scope.Add(MetamodelChange.Added);
+                    scope.Add(VersionChange.Added);
                     continue;
                 }
 
-                scope.Field(MetamodelChange.Renamed, "name", name(older), name(newer));
+                scope.Field(VersionChange.Renamed, "name", name(older), name(newer));
                 compare(scope, older, newer);
             }
         }
@@ -188,7 +192,7 @@ namespace Hypha.Knowledge.Query
         /// <param name="scope">The metaclass's scope.</param>
         /// <param name="from">The older metaclass.</param>
         /// <param name="to">The newer metaclass.</param>
-        private static void CompareClass(Scope scope, ClassNode from, ClassNode to)
+        private static void CompareClass(ChangeScope scope, ClassNode from, ClassNode to)
         {
             scope.Field("package", Namespace(from.QualifiedName), Namespace(to.QualifiedName));
             scope.Field("isAbstract", Text(from.IsAbstract), Text(to.IsAbstract));
@@ -201,11 +205,25 @@ namespace Hypha.Knowledge.Query
             Members(scope, "constraint", from.Constraints, to.Constraints, node => node.XmiId, node => node.Name, Same, CompareConstraint);
         }
 
+        /// <summary>Compares an interface of the platform-independent model found in both documents.</summary>
+        /// <param name="scope">Where its changes are recorded.</param>
+        /// <param name="from">The older interface.</param>
+        /// <param name="to">The newer interface.</param>
+        private static void CompareInterface(ChangeScope scope, InterfaceNode from, InterfaceNode to)
+        {
+            scope.Field("package", Namespace(from.QualifiedName), Namespace(to.QualifiedName));
+            scope.Field("visibility", from.Visibility, to.Visibility);
+            scope.Field("realizedBy", List(from.RealizedBy), List(to.RealizedBy));
+            scope.Documentation(from.Documentation, to.Documentation);
+
+            Members(scope, "operation", from.OwnedOperations, to.OwnedOperations, node => node.XmiId, node => node.Name, Same, CompareOperation);
+        }
+
         /// <summary>Compares an attribute found in both documents.</summary>
         /// <param name="scope">The attribute's scope.</param>
         /// <param name="from">The older attribute.</param>
         /// <param name="to">The newer attribute.</param>
-        private static void CompareAttribute(Scope scope, AttributeNode from, AttributeNode to)
+        private static void CompareAttribute(ChangeScope scope, AttributeNode from, AttributeNode to)
         {
             scope.Field("type", from.Type, to.Type);
             scope.Field("lower", Text(from.Lower), Text(to.Lower));
@@ -228,7 +246,7 @@ namespace Hypha.Knowledge.Query
         /// <param name="scope">The operation's scope.</param>
         /// <param name="from">The older operation.</param>
         /// <param name="to">The newer operation.</param>
-        private static void CompareOperation(Scope scope, OperationNode from, OperationNode to)
+        private static void CompareOperation(ChangeScope scope, OperationNode from, OperationNode to)
         {
             scope.Field("returnType", from.ReturnType, to.ReturnType);
             scope.Field("returnLower", Text(from.ReturnLower), Text(to.ReturnLower));
@@ -268,7 +286,7 @@ namespace Hypha.Knowledge.Query
         /// <param name="scope">The constraint's scope.</param>
         /// <param name="from">The older constraint.</param>
         /// <param name="to">The newer constraint.</param>
-        private static void CompareConstraint(Scope scope, ConstraintNode from, ConstraintNode to)
+        private static void CompareConstraint(ChangeScope scope, ConstraintNode from, ConstraintNode to)
         {
             scope.Field("ocl", from.Ocl, to.Ocl);
             scope.Field(
@@ -282,7 +300,7 @@ namespace Hypha.Knowledge.Query
         /// <param name="scope">The enumeration's scope.</param>
         /// <param name="from">The older enumeration.</param>
         /// <param name="to">The newer enumeration.</param>
-        private static void CompareEnumeration(Scope scope, EnumerationNode from, EnumerationNode to)
+        private static void CompareEnumeration(ChangeScope scope, EnumerationNode from, EnumerationNode to)
         {
             scope.Field("package", Namespace(from.QualifiedName), Namespace(to.QualifiedName));
             scope.Field("visibility", from.Visibility, to.Visibility);
@@ -303,7 +321,7 @@ namespace Hypha.Knowledge.Query
         /// <param name="scope">The primitive type's scope.</param>
         /// <param name="from">The older primitive type.</param>
         /// <param name="to">The newer primitive type.</param>
-        private static void ComparePrimitiveType(Scope scope, PrimitiveTypeNode from, PrimitiveTypeNode to)
+        private static void ComparePrimitiveType(ChangeScope scope, PrimitiveTypeNode from, PrimitiveTypeNode to)
         {
             scope.Field("package", Namespace(from.QualifiedName), Namespace(to.QualifiedName));
             scope.Field("visibility", from.Visibility, to.Visibility);
@@ -374,84 +392,5 @@ namespace Hypha.Knowledge.Query
         /// <returns>The kind, then <c>Owner::name</c>, or the name alone for an element a package owns.</returns>
         private static string Text(ElementReference reference) =>
             reference.Owner is null ? $"{reference.Kind} {reference.Name}" : $"{reference.Kind} {reference.Owner}::{reference.Name}";
-
-        /// <summary>Where changes are recorded: one element, or one member of it.</summary>
-        private sealed class Scope
-        {
-            /// <summary>The changes found so far.</summary>
-            private readonly List<MetamodelChange> changes;
-
-            /// <summary>The element's name.</summary>
-            private readonly string element;
-
-            /// <summary>The element's kind.</summary>
-            private readonly string elementKind;
-
-            /// <summary>The member's name, or <c>null</c> for the element itself.</summary>
-            private readonly string? member;
-
-            /// <summary>The member's kind, or <c>null</c> for the element itself.</summary>
-            private readonly string? memberKind;
-
-            /// <summary>Initializes a new instance of the <see cref="Scope"/> class.</summary>
-            /// <param name="changes">The changes found so far, added to.</param>
-            /// <param name="element">The element's name.</param>
-            /// <param name="elementKind">The element's kind.</param>
-            /// <param name="member">The member's name, or <c>null</c> for the element itself.</param>
-            /// <param name="memberKind">The member's kind, or <c>null</c> for the element itself.</param>
-            public Scope(List<MetamodelChange> changes, string element, string elementKind, string? member, string? memberKind)
-            {
-                this.changes = changes;
-                this.element = element;
-                this.elementKind = elementKind;
-                this.member = member;
-                this.memberKind = memberKind;
-            }
-
-            /// <summary>The scope of one member of this scope's element.</summary>
-            /// <param name="name">The member's name, as it is written in a change.</param>
-            /// <param name="kind">The member's kind.</param>
-            /// <returns>The member's scope.</returns>
-            public Scope Member(string name, string kind) => new(this.changes, this.element, this.elementKind, name, kind);
-
-            /// <summary>The scope of this scope's element, so a member's own parts are written beside it.</summary>
-            /// <returns>The element's scope.</returns>
-            public Scope Parent() => new(this.changes, this.element, this.elementKind, null, null);
-
-            /// <summary>Records a change with no field: an addition or a removal.</summary>
-            /// <param name="kind">The kind of change.</param>
-            public void Add(string kind) =>
-                this.changes.Add(new MetamodelChange(this.element, this.elementKind, this.member, this.memberKind, kind, null, null, null));
-
-            /// <summary>Records a field change when the two values differ.</summary>
-            /// <param name="field">The field.</param>
-            /// <param name="from">The older value.</param>
-            /// <param name="to">The newer value.</param>
-            public void Field(string field, string? from, string? to) => this.Field(MetamodelChange.Changed, field, from, to);
-
-            /// <summary>Records a change of a given kind to a field when the two values differ.</summary>
-            /// <param name="kind">The kind of change.</param>
-            /// <param name="field">The field.</param>
-            /// <param name="from">The older value.</param>
-            /// <param name="to">The newer value.</param>
-            public void Field(string kind, string field, string? from, string? to)
-            {
-                if (!string.Equals(from, to, StringComparison.Ordinal))
-                {
-                    this.changes.Add(new MetamodelChange(this.element, this.elementKind, this.member, this.memberKind, kind, field, from, to));
-                }
-            }
-
-            /// <summary>Records a documentation change, without the texts, when the two texts differ.</summary>
-            /// <param name="from">The older text.</param>
-            /// <param name="to">The newer text.</param>
-            public void Documentation(string from, string to)
-            {
-                if (!string.Equals(from, to, StringComparison.Ordinal))
-                {
-                    this.Add(MetamodelChange.Documentation);
-                }
-            }
-        }
     }
 }
