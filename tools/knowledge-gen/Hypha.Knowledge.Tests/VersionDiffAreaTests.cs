@@ -78,6 +78,37 @@ namespace Hypha.Knowledge.Tests
                 Is.EqualTo(new[] { new VersionChange("node", "production", null, null, "changed", "text", "node =|\n    b", "node =|\n    c", "graphical") }));
         }
 
+        [TestCase("A : B =\n    'x' C", "A: B = 'x'\n\n    C", "unchanged")]
+        [TestCase("A =\n    ( B )?\n// See  note 1", "A = (B)?\n// See note 1", "unchanged")]
+        [TestCase("A =\n    B C", "A =\n    BC", "changed")]
+        [TestCase("A =\n    'x y'", "A =\n    'xy'", "changed")]
+        [TestCase("A =\n    '\\' b'", "A =\n    '\\'  b'", "changed")]
+        [TestCase("A =\n    \"x y\"", "A =\n    \"xy\"", "changed")]
+        [TestCase("A =\n    b ?= 'x'", "A =\n    b ? = 'x'", "changed")]
+        [TestCase("a =| b", "a = | b", "changed")]
+        [TestCase("A =\n    B\n// See note 1", "A =\n    B\n// See note 2", "changed")]
+        [TestCase("A =\n    B // note\n    C", "A =\n    B // note C", "changed")]
+        public void Whitespace_in_a_production_does_not_count_and_a_note_does(string from, string to, string status)
+        {
+            VersionDiffFixture.Edit(this.fixture.Layout.GrammarIndex(QueryFixture.Tag), document => document["grammars"]!["sysml"]![0]!["text"] = from);
+            VersionDiffFixture.Edit(this.fixture.Layout.GrammarIndex(Newer), document => document["grammars"]!["sysml"]![0]!["text"] = to);
+
+            Assert.That(this.fixture.Area(DiffAreas.Grammar).Status, Is.EqualTo(status));
+        }
+
+        [Test]
+        public void A_production_whose_clause_and_whitespace_differ_reports_the_clause_only()
+        {
+            VersionDiffFixture.Edit(this.fixture.Layout.GrammarIndex(Newer), document =>
+            {
+                var production = document["grammars"]!["kerml"]![0]!;
+                production["clause"] = "8.2.5";
+                production["text"] = (string)production["text"]! + "\n";
+            });
+
+            Assert.That(this.fixture.Area(DiffAreas.Grammar).Changes!.Select(change => change.Field), Is.EqualTo(new[] { "clause" }));
+        }
+
         [Test]
         public void A_grammar_only_one_release_ships_is_added_production_by_production()
         {
@@ -197,6 +228,14 @@ namespace Hypha.Knowledge.Tests
                 Assert.That(change.From, Is.EqualTo("b;\nx;"));
                 Assert.That(change.To, Is.EqualTo("x;"));
             });
+        }
+
+        [Test]
+        public void A_longer_declaration_before_unchanged_documentation_is_changed_only()
+        {
+            var change = this.fixture.CompareLibrary("part a; // n\npart c;", "part abc; // n\npart c;").Changes!.Single();
+
+            Assert.That((change.Kind, change.From, change.To), Is.EqualTo(("changed", "part a;", "part abc;")));
         }
 
         [Test]
@@ -380,6 +419,49 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public void A_title_that_occurs_more_than_once_is_matched_where_its_subclauses_went()
+        {
+            this.WriteKerml(
+                QueryFixture.Tag,
+                ("7.1", "Mapping", "1.md", "Alpha."),
+                ("7.2", "Not mapped", "2.md", "None."),
+                ("7.3", "Mapping", "3.md", "Beta."),
+                ("7.3.1", "Overview", "4.md", "Old."),
+                ("7.3.1.1", "B", "5.md", "B."),
+                ("7.3.2", "C", "6.md", "C."),
+                ("8.1", "Overview", "7.md", "Other."));
+            this.WriteKerml(
+                Newer,
+                ("7.1", "Mapping", "1.md", "Alpha."),
+                ("7.2", "Mapping", "3.md", "Beta, edited."),
+                ("7.2.1", "Overview", "4.md", "New."),
+                ("7.2.1.1", "B", "5.md", "B."),
+                ("7.2.2", "C", "6.md", "C."),
+                ("8.1", "Overview", "7.md", "Other."));
+
+            Assert.That(
+                this.fixture.Area(DiffAreas.Specification).Changes!.Select(change => $"{change.Element} {change.Kind} {change.From}"),
+                Is.EqualTo(new[]
+                {
+                    "7.2 changed ", "7.2 removed Not mapped", "7.2 renumbered 7.3", "7.2.1 changed ", "7.2.1 renumbered 7.3.1",
+                    "7.2.1.1 renumbered 7.3.1.1", "7.2.2 renumbered 7.3.2",
+                }));
+        }
+
+        [Test]
+        public void A_clause_whose_subclauses_went_to_different_clauses_is_not_matched_on_them()
+        {
+            this.WriteKerml(
+                QueryFixture.Tag, ("7.1", "Mapping", "1.md", "Alpha."), ("7.3", "Mapping", "3.md", "Beta."), ("7.3.1", "B", "4.md", "B."), ("7.3.2", "C", "5.md", "C."));
+            this.WriteKerml(
+                Newer, ("7.1", "Mapping", "1.md", "Alpha."), ("7.4", "Mapping", "3.md", "Gamma."), ("7.4.1", "B", "4.md", "B."), ("7.5", "Other", "6.md", "D."), ("7.5.1", "C", "5.md", "C."));
+
+            Assert.That(
+                this.fixture.Area(DiffAreas.Specification).Changes!.Select(change => $"{change.Element} {change.Kind}"),
+                Is.EqualTo(new[] { "7.3 removed", "7.4 added", "7.4.1 renumbered", "7.5 added", "7.5.1 renumbered" }));
+        }
+
+        [Test]
         public void A_clause_is_found_whatever_the_case_of_its_number_and_a_new_title_alone_needs_no_note()
         {
             this.WriteKerml(QueryFixture.Tag, ("A.3", "A", "1.md", "Alpha."));
@@ -490,6 +572,63 @@ namespace Hypha.Knowledge.Tests
                     new VersionChange("Data", "interface", (string)operation["name"]!, "operation", "added", null, null, null),
                     new VersionChange("UUID", "dataType", null, null, "documentation", null, null, null),
                 }));
+        }
+
+        [Test]
+        public void An_operation_of_the_pim_is_found_by_its_type_and_name()
+        {
+            var service = JsonNode.Parse(File.ReadAllText(this.fixture.Layout.MetamodelGraph(QueryFixture.Tag).FullName))!["classes"]!.AsArray()
+                .First(node => node!["ownedOperations"]!.AsArray().Count > 0)!;
+            var parameter = new JsonObject
+            {
+                ["name"] = "commit", ["xmiId"] = "p1", ["type"] = "Commit", ["direction"] = "in", ["lower"] = 1, ["upper"] = 1,
+            };
+
+            JsonObject Operation(string id, string name, string? returnType)
+            {
+                var operation = service["ownedOperations"]![0]!.DeepClone().AsObject();
+                operation["xmiId"] = id;
+                operation["name"] = name;
+                operation["returnType"] = returnType;
+                operation["parameters"] = new JsonArray(parameter.DeepClone());
+                return operation;
+            }
+
+            JsonObject Service(string name, params JsonNode[] operations)
+            {
+                var copy = service.DeepClone().AsObject();
+                copy["name"] = name;
+                copy["xmiId"] = name;
+                copy["ownedOperations"] = new JsonArray(operations);
+                return copy;
+            }
+
+            VersionDiffFixture.Edit(this.fixture.ApiLayout.PimGraph(QueryFixture.ApiVersion), document =>
+            {
+                document["classes"]!.AsArray().Add(Service("NavigationService", Operation("o1", "get", null), Operation("o2", "getAll", "A"), Operation("o3", "same", "A")));
+                document["classes"]!.AsArray().Add(Service("OldService", Operation("o4", "run", "A")));
+            });
+            VersionDiffFixture.Edit(this.fixture.ApiLayout.PimGraph(VersionDiffFixture.NewerApi), document =>
+            {
+                var changed = Operation("o1", "get", "Element");
+                changed["parameters"]![0]!["type"] = "UUID";
+                document["classes"]!.AsArray().Add(Service("NavigationService", changed, Operation("o2", "list", "A"), Operation("o3", "same", "A")));
+            });
+
+            string[] Changes(string element) =>
+                [.. this.fixture.ApiArea(DiffAreas.Pim, element).Changes!.Select(change => $"{change.Element} {change.Member} {change.Kind} {change.Field}")];
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    Changes("NavigationService.get"),
+                    Is.EqualTo(new[] { "NavigationService get changed returnType", "NavigationService get(commit) changed type" }));
+                Assert.That(Changes("NavigationService.getAll"), Is.EqualTo(new[] { "NavigationService list renamed name" }));
+                Assert.That(Changes("NavigationService.list"), Is.EqualTo(new[] { "NavigationService list renamed name" }));
+                Assert.That(Changes("OldService.run"), Is.EqualTo(new[] { "OldService  removed " }));
+                Assert.That(this.fixture.ApiArea(DiffAreas.Pim, "NavigationService.same").Status, Is.EqualTo(DiffArea.Unchanged));
+                Assert.That(this.fixture.Api.Diff(QueryFixture.ApiVersion, VersionDiffFixture.NewerApi, DiffAreas.Pim, "NavigationService.none").Found, Is.False);
+            });
         }
 
         [Test]

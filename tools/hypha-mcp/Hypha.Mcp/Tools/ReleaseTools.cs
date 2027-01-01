@@ -75,7 +75,7 @@ namespace Hypha.Mcp.Tools
             string? area = null,
             [Description(
                 "List only what concerns this element, by its name in either version: a metaclass, a qualified library name such as "
-                + "Flows::Message, a production, a keyword, an example or a clause number; for 'api', a type, operation, schema or endpoint.")]
+                + "Flows::Message, a production, a keyword, an example or a clause number; for 'api', a type, an operation as Type.operation, a schema or an endpoint.")]
             string? element = null,
             [Description("The most changes listed for each area.")] int limit = 150,
             [Description("How many changes of each area to skip: the 'nextOffset' of an earlier answer, which is there when changes are left.")] int offset = 0) =>

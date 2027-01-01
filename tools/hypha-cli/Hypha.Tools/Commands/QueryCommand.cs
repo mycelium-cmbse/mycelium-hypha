@@ -396,7 +396,7 @@ namespace Hypha.Tools.Commands
             var area = Optional("--area", "List the changes in this area: pim, openapi, cross-references or specification.");
             var element = Optional(
                 "--element",
-                "List only what concerns this element, by its name in either version: a PIM type or operation, a schema, an endpoint or a clause number.");
+                "List only what concerns this element, by its name in either version: a PIM type, an operation as Type.operation, a schema, an endpoint or a clause number.");
             var offset = new Option<int>("--offset") { Description = "How many changes of each area to skip: the nextOffset of an earlier answer.", DefaultValueFactory = _ => 0 };
             var limit = new Option<int?>("--limit") { Description = "The most changes listed for each area. All of them when omitted." };
             this.Verb(api, "diff", "What changed between two installed API versions: a summary of every area, or the changes of one", null,

@@ -142,8 +142,8 @@ namespace Hypha.Knowledge.Tests
                 Assert.That(
                     areas.Values.Where(area => area.Status == DiffArea.NotCompared).Select(area => area.Area),
                     Is.EqualTo(new[] { "metamodel", "grammar", "examples", "specification" }));
-                Assert.That(areas["grammar"].Reason, Does.Contain($"hypha generate --tag {QueryFixture.Tag}").And.Contain("hypha_install_release"));
-                Assert.That(areas["specification"].Reason, Does.Contain($"hypha fetch --tag {VersionDiffFixture.Newer}"));
+                Assert.That(areas["grammar"].Reason, Does.Contain($"hypha generate --tag {QueryFixture.Tag}").And.Contain("hypha_install_release (makeDefault false"));
+                Assert.That(areas["specification"].Reason, Does.Contain($"hypha fetch --tag {VersionDiffFixture.Newer} --no-default"));
                 Assert.That(areas["grammar"].Counts, Is.Null);
                 Assert.That(areas["keywords"].Status, Is.EqualTo(DiffArea.Unchanged));
                 Assert.That(areas["cross-references"].Status, Is.EqualTo(DiffArea.Unchanged));

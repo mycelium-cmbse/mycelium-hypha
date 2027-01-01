@@ -6,6 +6,8 @@ namespace Hypha.Knowledge.Comparison
     using System;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Text;
+    using System.Text.RegularExpressions;
 
     using Hypha.Knowledge.Grammar;
     using Hypha.Knowledge.Layout;
@@ -13,7 +15,11 @@ namespace Hypha.Knowledge.Comparison
     using Hypha.Knowledge.Query;
 
     /// <summary>Compares the productions of two releases' KerML, SysML and graphical grammars, by their text.</summary>
-    public sealed class GrammarComparer : IAreaComparer
+    /// <remarks>
+    /// Whitespace outside a quoted terminal does not count. A note does, since some of them state how a
+    /// production is to be parsed.
+    /// </remarks>
+    public sealed partial class GrammarComparer : IAreaComparer
     {
         /// <summary>The <see cref="VersionChange.ElementKind"/> of a production.</summary>
         private const string Production = "production";
@@ -110,22 +116,96 @@ namespace Hypha.Knowledge.Comparison
         /// <param name="to">The newer productions.</param>
         private static void Compare(ChangeScope scope, List<GrammarProduction> from, List<GrammarProduction> to)
         {
-            var older = new List<GrammarProduction>(from);
-            var newer = new List<GrammarProduction>(to);
+            var older = from.Select(production => (production.Text, production.Clause, Key: Key(production.Text))).ToList();
+            var newer = to.Select(production => (production.Text, production.Clause, Key: Key(production.Text))).ToList();
 
-            older.RemoveAll(newer.Remove);
+            older.RemoveAll(production =>
+            {
+                var same = newer.FindIndex(other => other.Key == production.Key && other.Clause == production.Clause);
+
+                if (same >= 0)
+                {
+                    newer.RemoveAt(same);
+                }
+
+                return same >= 0;
+            });
 
             var paired = Math.Min(older.Count, newer.Count);
 
             for (var at = 0; at < paired; at++)
             {
-                scope.Field(Text, older[at].Text, newer[at].Text);
+                if (older[at].Key != newer[at].Key)
+                {
+                    scope.Field(Text, older[at].Text, newer[at].Text);
+                }
+
                 scope.Field("clause", older[at].Clause, newer[at].Clause);
             }
 
             older.Skip(paired).ToList().ForEach(production => scope.Add(VersionChange.Removed, Text, production.Text, null));
             newer.Skip(paired).ToList().ForEach(production => scope.Add(VersionChange.Added, Text, null, production.Text));
         }
+
+        /// <summary>A text that is the same for two productions that differ only in whitespace.</summary>
+        /// <param name="text">The production's text.</param>
+        /// <returns>
+        /// The text without the whitespace that separates nothing. A quoted terminal is kept as it is, and a
+        /// note keeps its words and its end, since what follows on the next line is not part of it.
+        /// </returns>
+        private static string Key(string text)
+        {
+            var key = new StringBuilder(text.Length);
+            var separated = false;
+
+            foreach (var token in Token().EnumerateMatches(text))
+            {
+                var value = text.AsSpan(token.Index, token.Length);
+
+                if (value.IsWhiteSpace())
+                {
+                    separated = true;
+                    continue;
+                }
+
+                if (separated && key.Length > 0 && Separates(key[^1], value[0]))
+                {
+                    key.Append(' ');
+                }
+
+                separated = false;
+
+                if (value.StartsWith("//", StringComparison.Ordinal))
+                {
+                    key.AppendJoin(' ', value.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Append('\n');
+                }
+                else
+                {
+                    key.Append(value);
+                }
+            }
+
+            return key.ToString();
+        }
+
+        /// <summary>Whether the whitespace between two characters keeps them from being read as one symbol.</summary>
+        /// <param name="before">The character before it.</param>
+        /// <param name="after">The character after it.</param>
+        /// <returns><c>true</c> between two words, and where the two would form an operator of the grammar.</returns>
+        private static bool Separates(char before, char after) =>
+            (IsWord(before) && IsWord(after))
+            || (after == '=' && before is '?' or '+' or ':')
+            || (before == '=' && after == '|');
+
+        /// <summary>Whether a character can be part of a name.</summary>
+        /// <param name="character">The character.</param>
+        /// <returns><c>true</c> for a letter, a digit, an underscore or a hyphen, which the graphical grammar's names hold.</returns>
+        private static bool IsWord(char character) => char.IsLetterOrDigit(character) || character is '_' or '-';
+
+        /// <summary>Matches a run of whitespace, a note, a quoted text, a word, or any other character.</summary>
+        /// <returns>The pattern.</returns>
+        [GeneratedRegex(@"\s+|//[^\n]*|'(?:\\.|[^'\\\n])*'|""[^""\n]*""|[\w-]+|.")]
+        private static partial Regex Token();
 
         /// <summary>The productions of one grammar, by name.</summary>
         /// <param name="document">The release's grammars.</param>

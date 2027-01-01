@@ -22,8 +22,8 @@ namespace Hypha.Knowledge.Comparison
     /// <remarks>
     /// The text is extracted from a PDF, so a difference can come from the extraction. Dropping or
     /// adding one heading renumbers every clause after it, often onto a number another clause had, so clauses
-    /// are matched on their title and text before their number. They are never matched on the name of their
-    /// page, which is made from the title.
+    /// are matched on their title and text, and on where their subclauses went, before their number. They are
+    /// never matched on the name of their page, which is made from the title.
     /// </remarks>
     public sealed class SpecificationComparer : IAreaComparer
     {
@@ -283,7 +283,8 @@ namespace Hypha.Knowledge.Comparison
         /// <summary>
         /// Finds each older clause in the newer version, the surest way first: unchanged under its own number;
         /// the same title and text under another number; its own number and title with another text; a title
-        /// that each version has only once; and last its own number alone, which is a clause with another title.
+        /// that each version has only once; the same title over the same subclauses; and last its own number
+        /// alone, which is a clause with another title.
         /// </summary>
         /// <param name="from">The older index.</param>
         /// <param name="before">The older digests, by clause number.</param>
@@ -339,9 +340,41 @@ namespace Hypha.Knowledge.Comparison
                 }
             }
 
+            // The deepest first, so that a clause found here helps to find the one it is in.
+            foreach (var number in from.Entries.Keys.Where(older.Contains).OrderByDescending(number => number.Count(character => character == '.')).ToList())
+            {
+                if (ParentOfSubclauses(number) is { } became
+                    && newer.Contains(became)
+                    && string.Equals(from.Entries[number].Title, to.Entries[became].Title, StringComparison.Ordinal))
+                {
+                    Found(number, became);
+                }
+            }
+
             InPlace(_ => true);
 
             return matches;
+
+            string? ParentOfSubclauses(string number)
+            {
+                var parents = matches
+                    .Where(match => string.Equals(Parent(match.Key), number, StringComparison.Ordinal))
+                    .Select(match => Parent(match.Value))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+
+                return parents.Count == 1 ? parents[0] : null;
+            }
+        }
+
+        /// <summary>The number of the clause that a clause is directly in.</summary>
+        /// <param name="number">The clause number.</param>
+        /// <returns>The number without its last part, or <c>null</c> for a clause at the top.</returns>
+        private static string? Parent(string number)
+        {
+            var separator = number.LastIndexOf('.');
+
+            return separator < 0 ? null : number[..separator];
         }
 
         /// <summary>The clauses that are the only ones with their key.</summary>

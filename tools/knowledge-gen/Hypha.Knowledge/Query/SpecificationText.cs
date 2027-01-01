@@ -24,14 +24,14 @@ namespace Hypha.Knowledge.Query
         /// <returns>The reason, naming the commands to run.</returns>
         public static string Unavailable(string release, string? document)
         {
-            // A release can hold the language's text and not this one, so it is named. Such a release is in
-            // use already, and adding this text to it must not make it the default.
-            var (text, fetch) = document == ReleaseStatus.TransformationDocument
-                ? ("text of the SysML v1 to v2 Transformation (SysML v2 Part 2)", $"hypha fetch --tag {release} --no-default")
-                : ("specification text", $"hypha fetch --tag {release}");
+            // A release can hold the language's text and not the Transformation's, so that one is named.
+            var text = document == ReleaseStatus.TransformationDocument
+                ? "text of the SysML v1 to v2 Transformation (SysML v2 Part 2)"
+                : "specification text";
 
+            // The release is in use already, and adding a text to it must not make it the default.
             return $"The {text} of release {release} has not been generated. It needs the OMG specification "
-                   + $"PDFs: run '{fetch}', then '{Command(release)}'.";
+                   + $"PDFs: run 'hypha fetch --tag {release} --no-default', then '{Command(release)}'.";
         }
 
         /// <summary>Why an API version has no specification text, and how to generate it.</summary>
@@ -39,6 +39,6 @@ namespace Hypha.Knowledge.Query
         /// <returns>The reason, naming the commands to run.</returns>
         public static string ApiUnavailable(string version) =>
             $"The specification text of API version {version} has not been generated. It needs the OMG "
-            + $"specification PDF: run 'hypha api fetch --tag {version}', then '{ApiCommand(version)}'.";
+            + $"specification PDF: run 'hypha api fetch --tag {version} --no-default', then '{ApiCommand(version)}'.";
     }
 }

@@ -118,7 +118,10 @@ namespace Hypha.Knowledge.Comparison
         /// <summary>Compares the models of two versions.</summary>
         /// <param name="from">The older version.</param>
         /// <param name="to">The newer version.</param>
-        /// <returns>The changes, an element renamed between the versions being found by either name.</returns>
+        /// <returns>
+        /// The changes. An element renamed between the versions is found by either name, and an operation as
+        /// <c>Type.operation</c>, which is how the API's cross-references name it.
+        /// </returns>
         /// <exception cref="ArgumentException"><paramref name="from"/> or <paramref name="to"/> is <c>null</c>, empty or white space.</exception>
         /// <exception cref="KnowledgeLookupException">
         /// A version has not generated its model, a document is invalid, or their schema versions differ.
@@ -137,7 +140,28 @@ namespace Hypha.Knowledge.Comparison
             var renames = Renames(changes);
             var names = Names(older).Concat(Names(newer)).ToHashSet(StringComparer.Ordinal);
 
-            return new(changes, element => names.Contains(element) ? Concerning(changes, renames, element) : null, changes.Count > 0 ? this.note : null);
+            var operations = Operations(older).Concat(Operations(newer)).ToHashSet();
+
+            IReadOnlyList<VersionChange>? Select(string element)
+            {
+                if (names.Contains(element))
+                {
+                    return Concerning(changes, renames, element);
+                }
+
+                var separator = element.LastIndexOf('.');
+
+                if (separator < 0)
+                {
+                    return null;
+                }
+
+                var (type, operation) = (element[..separator], element[(separator + 1)..]);
+
+                return operations.Contains((type, operation)) ? ConcerningOperation(Concerning(changes, renames, type), operation) : null;
+            }
+
+            return new(changes, Select, changes.Count > 0 ? this.note : null);
         }
 
         /// <summary>The elements renamed between two versions.</summary>
@@ -166,6 +190,41 @@ namespace Hypha.Knowledge.Comparison
                     || string.Equals(change.Element, renamed, StringComparison.Ordinal)),
             ];
         }
+
+        /// <summary>The changes to one operation of a type.</summary>
+        /// <param name="changes">The changes to the type.</param>
+        /// <param name="operation">The operation, by its name in either version.</param>
+        /// <returns>
+        /// The changes to the operation and its parameters, and whether the type itself was added, removed or
+        /// renamed, which is a change to each of its operations.
+        /// </returns>
+        private static List<VersionChange> ConcerningOperation(List<VersionChange> changes, string operation)
+        {
+            // A change is written under the newer name.
+            var names = changes
+                .Where(change => change is { MemberKind: "operation", Kind: VersionChange.Renamed } && string.Equals(change.From, operation, StringComparison.Ordinal))
+                .Select(change => change.Member!)
+                .Append(operation)
+                .ToHashSet(StringComparer.Ordinal);
+
+            return
+            [
+                .. changes.Where(change => change switch
+                {
+                    { Member: null } => change.Kind is VersionChange.Added or VersionChange.Removed or VersionChange.Renamed,
+                    { MemberKind: "operation" } => names.Contains(change.Member),
+                    { MemberKind: "parameter" } => names.Contains(change.Member.Split('(')[0]),
+                    _ => false,
+                }),
+            ];
+        }
+
+        /// <summary>The operations of a model's classes and interfaces.</summary>
+        /// <param name="document">The model.</param>
+        /// <returns>The name of each operation, with the type that owns it.</returns>
+        private static IEnumerable<(string Type, string Operation)> Operations(MetamodelDocument document) =>
+            document.Classes.SelectMany(node => node.OwnedOperations.Select(operation => (node.Name, operation.Name)))
+                .Concat((document.Interfaces ?? []).SelectMany(node => node.OwnedOperations.Select(operation => (node.Name, operation.Name))));
 
         /// <summary>The names of a model's elements.</summary>
         /// <param name="document">The model.</param>

@@ -131,7 +131,8 @@ When the user does not say which one they mean, ask.
    the number of changes of each kind) or `not-compared`, with the `reason`. Report a `not-compared` area
    as such: it does not mean that nothing changed. `subjectsNotCompared` names what the answer leaves out.
 2. Give an `area` to list its changes, or an `element` (a metaclass, library declaration, production,
-   keyword, example or clause number) to see what concerns it in every area. When `nextOffset` is set,
+   keyword, example or clause number; for the API also an operation, as `Type.operation`) to see
+   what concerns it in every area. When `nextOffset` is set,
    call again with it as `offset` for the rest of the list.
 3. A change of kind `documentation` touches only documentation, never a declaration. One of kind
    `renumbered` is a clause under another number, which is not a change to what it says.

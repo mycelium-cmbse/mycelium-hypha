@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   metamodels cannot be compared no longer fail the whole diff. An installed release has to be generated again
   (`hypha generate`, or `hypha_install_release`) before its grammar can be compared; everything else works
   on it as it is.
+- **The advice on missing specification text keeps the default release** (`refs #372`): the commands it names
+  to fetch the PDFs now pass `--no-default`, so following them for an older release no longer makes that
+  release the one every later answer comes from.
 - **The workflows' GitHub Actions are pinned to a commit** (`fixes #369`): they referred to
   GitHub's own actions by a version tag, which can be moved to other code. Every action is now named by
   its full commit SHA, with the version behind it for the reader and for Dependabot, and a test fails for
