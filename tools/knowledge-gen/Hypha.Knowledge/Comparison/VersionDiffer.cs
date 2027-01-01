@@ -87,9 +87,9 @@ namespace Hypha.Knowledge.Comparison
 
             ArgumentOutOfRangeException.ThrowIfNegative(offset);
 
-            if (limit is not null)
+            if (limit < 1)
             {
-                ArgumentOutOfRangeException.ThrowIfLessThan(limit.Value, 1, nameof(limit));
+                throw new ArgumentOutOfRangeException(nameof(limit), limit, "The limit has to be at least 1.");
             }
 
             subject ??= DiffSubjects.Language;
@@ -146,9 +146,9 @@ namespace Hypha.Knowledge.Comparison
 
             var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
-            foreach (var change in changes)
+            foreach (var kind in changes.Select(change => change.Kind))
             {
-                counts[change.Kind] = counts.GetValueOrDefault(change.Kind) + 1;
+                counts[kind] = counts.GetValueOrDefault(kind) + 1;
             }
 
             return new DiffArea(

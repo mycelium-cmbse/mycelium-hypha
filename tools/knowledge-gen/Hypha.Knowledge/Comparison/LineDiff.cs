@@ -5,6 +5,7 @@ namespace Hypha.Knowledge.Comparison
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
 
     /// <summary>Finds the lines that only one of two models has, keeping the longest common run of the others.</summary>
     internal static class LineDiff
@@ -23,51 +24,70 @@ namespace Hypha.Knowledge.Comparison
                 start++;
             }
 
-            var fromEnd = from.Count;
-            var toEnd = to.Count;
+            var end = 0;
 
-            while (fromEnd > start && toEnd > start && Same(from[fromEnd - 1], to[toEnd - 1]))
+            while (end < from.Count - start && end < to.Count - start && Same(from[from.Count - 1 - end], to[to.Count - 1 - end]))
             {
-                fromEnd--;
-                toEnd--;
+                end++;
             }
 
-            // common[i, j] is the length of the longest common run of lines from i and j onwards. A library
-            // file has a few thousand lines at most, and the unchanged ends are left out already.
-            var common = new int[fromEnd - start + 1, toEnd - start + 1];
+            // A library file has a few thousand lines at most, and the unchanged ends are left out here already.
+            return Walk([.. from.Take(from.Count - end).Skip(start)], [.. to.Take(to.Count - end).Skip(start)]);
+        }
 
-            for (var i = fromEnd - start - 1; i >= 0; i--)
+        /// <summary>Walks two lists of lines side by side, following their longest common run.</summary>
+        /// <param name="older">The older lines.</param>
+        /// <param name="newer">The newer lines.</param>
+        /// <returns>The texts of the lines that are not part of the run, per side and in order.</returns>
+        private static (IReadOnlyList<string> Removed, IReadOnlyList<string> Added) Walk(List<ModelLine> older, List<ModelLine> newer)
+        {
+            var common = CommonRuns(older, newer);
+            var removed = new List<string>();
+            var added = new List<string>();
+            var (i, j) = (0, 0);
+
+            while (i < older.Count && j < newer.Count)
             {
-                for (var j = toEnd - start - 1; j >= 0; j--)
+                if (Same(older[i], newer[j]))
                 {
-                    common[i, j] = Same(from[start + i], to[start + j])
+                    i++;
+                    j++;
+                }
+                else if (common[i + 1, j] >= common[i, j + 1])
+                {
+                    removed.Add(older[i++].Text);
+                }
+                else
+                {
+                    added.Add(newer[j++].Text);
+                }
+            }
+
+            removed.AddRange(older.Skip(i).Select(line => line.Text));
+            added.AddRange(newer.Skip(j).Select(line => line.Text));
+
+            return (removed, added);
+        }
+
+        /// <summary>The length of the longest common run of lines from each pair of positions onwards.</summary>
+        /// <param name="older">The older lines.</param>
+        /// <param name="newer">The newer lines.</param>
+        /// <returns>The lengths, by the position in each list, with a final row and column of zeros.</returns>
+        private static int[,] CommonRuns(List<ModelLine> older, List<ModelLine> newer)
+        {
+            var common = new int[older.Count + 1, newer.Count + 1];
+
+            for (var i = older.Count - 1; i >= 0; i--)
+            {
+                for (var j = newer.Count - 1; j >= 0; j--)
+                {
+                    common[i, j] = Same(older[i], newer[j])
                         ? common[i + 1, j + 1] + 1
                         : Math.Max(common[i + 1, j], common[i, j + 1]);
                 }
             }
 
-            var removed = new List<string>();
-            var added = new List<string>();
-            var (older, newer) = (start, start);
-
-            while (older < fromEnd || newer < toEnd)
-            {
-                if (older < fromEnd && newer < toEnd && Same(from[older], to[newer]))
-                {
-                    older++;
-                    newer++;
-                }
-                else if (newer == toEnd || (older < fromEnd && common[older - start + 1, newer - start] >= common[older - start, newer - start + 1]))
-                {
-                    removed.Add(from[older++].Text);
-                }
-                else
-                {
-                    added.Add(to[newer++].Text);
-                }
-            }
-
-            return (removed, added);
+            return common;
         }
 
         /// <summary>Whether two lines are the same but for whitespace.</summary>

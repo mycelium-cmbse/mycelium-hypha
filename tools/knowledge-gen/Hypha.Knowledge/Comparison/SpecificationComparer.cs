@@ -231,9 +231,13 @@ namespace Hypha.Knowledge.Comparison
         /// <returns>The text, with each run of whitespace as one space.</returns>
         private static string Body(string text)
         {
-            var heading = text.StartsWith("# ", StringComparison.Ordinal);
-            var end = text.IndexOf('\n', StringComparison.Ordinal);
-            var body = !heading ? text : end < 0 ? string.Empty : text[end..];
+            var body = text;
+
+            if (text.StartsWith("# ", StringComparison.Ordinal))
+            {
+                var end = text.IndexOf('\n', StringComparison.Ordinal);
+                body = end < 0 ? string.Empty : text[end..];
+            }
 
             return string.Join(' ', body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         }

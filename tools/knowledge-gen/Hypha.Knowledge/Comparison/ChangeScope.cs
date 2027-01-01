@@ -142,15 +142,15 @@ namespace Hypha.Knowledge.Comparison
 
             foreach (var older in from)
             {
-                var member = this.Member(key(older), kind);
+                var part = this.Member(key(older), kind);
 
                 if (newer.TryGetValue(key(older), out var candidates) && candidates.Count > 0)
                 {
-                    compare(member, older, candidates.Dequeue());
+                    compare(part, older, candidates.Dequeue());
                 }
                 else
                 {
-                    member.Add(VersionChange.Removed);
+                    part.Add(VersionChange.Removed);
                 }
             }
 
