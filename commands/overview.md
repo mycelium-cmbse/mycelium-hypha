@@ -9,7 +9,7 @@ Show the user the following overview of the Hypha plugin, verbatim.
 
 Hypha grounds answers about the OMG **SysML v2 / KerML** metamodel, specification, and textual
 notation in a built-in knowledge base. Just ask in natural language; the right skill is
-selected automatically. Four capabilities:
+selected automatically. Five capabilities:
 
 - **Metamodel lookup**: how a metaclass is defined: features, supertypes, subtypes, redefinitions,
   multiplicities, constraints (and enumerations / primitive types).
@@ -29,6 +29,9 @@ selected automatically. Four capabilities:
 - **Validation**: check SysML v2 / KerML textual notation against the grammar and metamodel, and
   explain any issues with fixes.
   - *"Is this valid SysML v2? `part def Vehicle { attribute mass : Real[2..1]; }`"*
+- **Release comparison**: what changed between two installed releases, or two versions of the Systems
+  Modeling API: metamodel, grammar, keywords, model library, examples and specification clauses.
+  - *"What changed between 2026-04 and 2026-07, and does it affect my model?"*
 
 ## Spec citation needs the OMG PDFs
 

@@ -208,6 +208,9 @@ namespace Hypha.Tools.Tests
                     File.Exists(Path.Combine(output.Layout.TextualNotation("2026-05").FullName, "grammar-kerml.md")), Is.True,
                     "the grammar reference belongs under --output");
                 Assert.That(
+                    File.ReadAllText(output.Layout.GrammarIndex("2026-05").FullName),
+                    Does.Contain("\"name\": \"Feature\"").And.Contain("\"clause\": \"8.2\"").And.Contain("Feature =\\n    'feature'"));
+                Assert.That(
                     repository.Layout.TextualNotation("2026-05").Exists, Is.False,
                     "nothing may be generated into the repository when --output is given");
             });

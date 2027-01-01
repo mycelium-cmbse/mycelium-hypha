@@ -11,6 +11,7 @@ namespace Hypha.Knowledge
     using Hypha.Knowledge.Api;
     using Hypha.Knowledge.Api.CrossReferences;
     using Hypha.Knowledge.Api.OpenApi;
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Generation;
     using Hypha.Knowledge.Grammar;
@@ -226,6 +227,39 @@ namespace Hypha.Knowledge
 
             services.AddSingleton<IMetamodelDiffer, MetamodelDiffer>();
             services.AddSingleton<ICrossReferenceDiffer, CrossReferenceDiffer>();
+
+            // The digests are a singleton so that a server reads the pages of a version once. The comparers
+            // are registered as a collection: the diff runs the ones of its subject by Order, so an area is
+            // added by registering its comparer.
+            services.AddSingleton<IPageDigests, PageDigests>();
+            services.AddSingleton<IAreaComparer>(provider => MetamodelComparer.ForLanguage(
+                provider.GetRequiredService<IKnowledgeLayout>(),
+                provider.GetRequiredService<IDocumentCache>(),
+                provider.GetRequiredService<IMetamodelDiffer>()));
+            services.AddSingleton<IAreaComparer, CrossReferenceComparer>();
+            services.AddSingleton<IAreaComparer, GrammarComparer>();
+            services.AddSingleton<IAreaComparer, KeywordComparer>();
+            services.AddSingleton<IAreaComparer, LibraryComparer>();
+            services.AddSingleton<IAreaComparer, ExampleComparer>();
+            services.AddSingleton<IAreaComparer>(provider => SpecificationComparer.ForLanguage(
+                provider.GetRequiredService<IKnowledgeLayout>(),
+                provider.GetRequiredService<ISpecificationReader>(),
+                provider.GetRequiredService<IPageDigests>()));
+            services.AddSingleton<IAreaComparer>(provider => SpecificationComparer.ForTransformation(
+                provider.GetRequiredService<IKnowledgeLayout>(),
+                provider.GetRequiredService<ISpecificationReader>(),
+                provider.GetRequiredService<IPageDigests>()));
+            services.AddSingleton<IAreaComparer>(provider => MetamodelComparer.ForApi(
+                provider.GetRequiredService<IApiLayout>(),
+                provider.GetRequiredService<IDocumentCache>(),
+                provider.GetRequiredService<IMetamodelDiffer>()));
+            services.AddSingleton<IAreaComparer, OpenApiComparer>();
+            services.AddSingleton<IAreaComparer, ApiCrossReferenceComparer>();
+            services.AddSingleton<IAreaComparer>(provider => SpecificationComparer.ForApi(
+                provider.GetRequiredService<IApiLayout>(),
+                provider.GetRequiredService<ISpecificationReader>(),
+                provider.GetRequiredService<IPageDigests>()));
+            services.AddSingleton<IVersionDiffer, VersionDiffer>();
             services.AddSingleton<IKnowledgeQuery, KnowledgeQuery>();
             services.AddSingleton<IApiQuery, ApiQuery>();
 

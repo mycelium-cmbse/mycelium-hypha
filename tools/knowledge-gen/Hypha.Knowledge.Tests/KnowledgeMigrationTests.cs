@@ -342,6 +342,24 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
+        public async Task A_release_whose_grammar_file_has_another_format_is_not_copied_and_one_without_it_is()
+        {
+            var plugin = this.Install("plugin", "Claude plugin", "2026-05", "2026-02", "2026-05");
+            var layout = new KnowledgeLayout(plugin);
+            SeedCurrent(layout, "2026-02");
+            SeedCurrent(layout, "2026-05");
+            Seed(layout.GrammarIndex("2026-02").FullName, """{"schemaVersion": "0.9.0"}""");
+
+            var result = await this.Migration().MigrateOnceAsync();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Copied.Select(copied => copied.Tag), Is.EqualTo(new[] { "2026-05" }));
+                Assert.That(result.LeftOut.Single().Reason, Does.Contain("grammar.json").And.Contain("0.9.0"));
+            });
+        }
+
+        [Test]
         public async Task A_release_left_out_for_its_format_is_recorded_with_the_reason()
         {
             var plugin = this.Install("plugin", "Claude plugin", "2026-05", "2026-02", "2026-05");

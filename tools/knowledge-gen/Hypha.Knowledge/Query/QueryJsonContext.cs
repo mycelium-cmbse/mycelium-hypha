@@ -10,6 +10,7 @@ namespace Hypha.Knowledge.Query
 
     using Hypha.Knowledge.Api.CrossReferences;
     using Hypha.Knowledge.Api.OpenApi;
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Metamodel;
     using Hypha.Knowledge.ModelLibrary;
@@ -36,7 +37,7 @@ namespace Hypha.Knowledge.Query
     [JsonSerializable(typeof(QueryResult<IReadOnlyList<PackageContents>>))]
     [JsonSerializable(typeof(QueryResult<OppositeEnd>))]
     [JsonSerializable(typeof(QueryResult<IReadOnlyList<Contribution>>))]
-    [JsonSerializable(typeof(QueryResult<ReleaseDiff>))]
+    [JsonSerializable(typeof(QueryResult<VersionDiff>))]
     [JsonSerializable(typeof(QueryResult<LookupEntry>))]
     [JsonSerializable(typeof(QueryResult<CrossReferenceEntry>))]
     [JsonSerializable(typeof(QueryResult<IReadOnlyList<FeatureAssignment>>))]

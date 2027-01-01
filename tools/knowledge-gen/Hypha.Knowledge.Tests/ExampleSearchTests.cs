@@ -9,6 +9,7 @@ namespace Hypha.Knowledge.Tests
     using System.Linq;
 
     using Hypha.Knowledge.Api;
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.Layout;
     using Hypha.Knowledge.Lookup;
     using Hypha.Knowledge.Query;
@@ -234,8 +235,7 @@ namespace Hypha.Knowledge.Tests
                 specifications,
                 QueryFixture.SearchThrough(specifications),
                 QueryFixture.ExamplesThrough(documents.Object),
-                new MetamodelDiffer(),
-                new CrossReferenceDiffer());
+                Mock.Of<IVersionDiffer>());
 
             query.SearchExamples("fork");
             query.SearchExamples("port", "sysml");

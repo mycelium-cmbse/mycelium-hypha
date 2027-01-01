@@ -144,7 +144,10 @@ namespace Hypha.Mcp.Tests
             specification.Resolve("hypha://2026-05/metamodel/PartUsage");
             new MetamodelTools(this.query.Object).Package("Parts", Tag);
             releases.ReleaseStatus();
-            releases.Diff("2026-02", "2026-05", "PartUsage");
+            releases.Diff("2026-02", "2026-05");
+            releases.Diff("2026-02", "2026-05", DiffSubject.Language, "grammar", "PartUsage");
+            releases.Diff("2026-02", "2026-05", DiffSubject.Transformation);
+            releases.Diff("2025-02", "2026-04", DiffSubject.Api, "pim", limit: 10, offset: 20);
 
             Assert.Multiple(() =>
             {
@@ -158,7 +161,10 @@ namespace Hypha.Mcp.Tests
                     Times.Once);
                 this.query.Verify(q => q.Package("Parts", Tag), Times.Once);
                 this.query.Verify(q => q.Releases(), Times.Once);
-                this.query.Verify(q => q.Diff("2026-02", "2026-05", "PartUsage"), Times.Once);
+                this.query.Verify(q => q.Diff("2026-02", "2026-05", "language", null, null, 0, 150), Times.Once);
+                this.query.Verify(q => q.Diff("2026-02", "2026-05", "language", "grammar", "PartUsage", 0, 150), Times.Once);
+                this.query.Verify(q => q.Diff("2026-02", "2026-05", "transformation", null, null, 0, 150), Times.Once);
+                this.query.Verify(q => q.Diff("2025-02", "2026-04", "api", "pim", null, 20, 10), Times.Once);
             });
         }
 

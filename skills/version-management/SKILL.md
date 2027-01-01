@@ -1,6 +1,6 @@
 ---
 name: version-management
-description: "Manage which OMG SysML v2 / KerML release(s) hypha has installed on this machine: list what's installed vs. available upstream, install a release, switch the default, or remove one that's no longer wanted. Use when the user asks what versions are available, wants to install/update/switch/remove a release, or when a check reports nothing installed yet or a newer release available."
+description: "Manage which OMG SysML v2 / KerML release(s) hypha has installed on this machine: list what's installed vs. available upstream, install a release, switch the default, remove one that's no longer wanted, or compare two of them. Use when the user asks what versions are available, what changed between two releases or API versions, wants to install/update/switch/remove a release, or when a check reports nothing installed yet or a newer release available."
 ---
 
 # Version management
@@ -108,8 +108,39 @@ its own default.
 - **A newer release is available**: name it, ask whether to install it, and whether it should become
   the default (`makeDefault`, the default) or sit alongside the current one (`makeDefault: false`).
 - **An older release for comparison**: install it by its `tag` with `makeDefault: false`, so the
-  current default stays; `hypha_diff` then compares the two.
+  current default stays; then compare the two, as below.
 - **The user asks about the SysML v2 API and no API version is installed**: say so, name what
   `hypha_check_releases` offers, ask, then `hypha_install_release` with `axis: "api"`.
 - **Cleaning up**: `hypha_release_status` for what is installed, confirm which releases to drop,
   `hypha_use_release` to move off the default if it is one of them, then `hypha_remove_release` each.
+
+## What changed between two versions
+
+`hypha_diff` with `from` and `to` states what changed between two **installed** versions. One call
+compares one `subject`:
+
+| `subject` | Compares | `from` and `to` | Areas |
+| --- | --- | --- | --- |
+| `language` (default) | KerML and SysML v2 | releases | `metamodel`, `cross-references`, `grammar`, `keywords`, `library`, `examples`, `specification` |
+| `transformation` | the SysML v1 to v2 Transformation | releases | `specification` |
+| `api` | the Systems Modeling API | API versions | `pim`, `openapi`, `cross-references`, `specification` |
+
+When the user does not say which one they mean, ask.
+
+1. Call it without `area` or `element` first. It summarises every area as `unchanged`, `changed` (with
+   the number of changes of each kind) or `not-compared`, with the `reason`. Report a `not-compared` area
+   as such: it does not mean that nothing changed. `subjectsNotCompared` names what the answer leaves out.
+2. Give an `area` to list its changes, or an `element` (a metaclass, library declaration, production,
+   keyword, example or clause number) to see what concerns it in every area. When `nextOffset` is set,
+   call again with it as `offset` for the rest of the list.
+3. A change of kind `documentation` touches only documentation, never a declaration. One of kind
+   `renumbered` is a clause under another number, which is not a change to what it says.
+4. For the specification it names the clauses that differ and never gives their text. Read a clause in both
+   versions with `hypha_spec` (`hypha_api` for the API) before saying what changed: the text comes from a
+   PDF, so a difference can come from the extraction.
+
+It states facts and does not judge whether a change breaks a model. To say what a change means for the
+user's own model, look in that model for the names that changed, and say that this is your reading.
+
+A release generated before `hypha` wrote `grammar.json` reports its `grammar` as `not-compared`. Installing
+it again with `hypha_install_release` adds it; ask first, as for every install.

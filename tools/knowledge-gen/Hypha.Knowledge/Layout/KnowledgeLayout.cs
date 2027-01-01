@@ -8,6 +8,7 @@ namespace Hypha.Knowledge.Layout
     using System.IO;
 
     using Hypha.Knowledge.CrossReferences;
+    using Hypha.Knowledge.Grammar;
     using Hypha.Knowledge.Keywords;
     using Hypha.Knowledge.Releases;
     using Hypha.Knowledge.TextualNotation;
@@ -123,6 +124,12 @@ namespace Hypha.Knowledge.Layout
         /// </summary>
         public FileInfo KeywordsSchema =>
             this.FileAt(KnowledgeFolder, "keywords.schema.json");
+
+        /// <summary>
+        /// Gets <c>knowledge/grammar.schema.json</c> under <see cref="Root"/>, which is not per release.
+        /// </summary>
+        public FileInfo GrammarSchema =>
+            this.FileAt(KnowledgeFolder, "grammar.schema.json");
 
         /// <summary>Gets the committed <c>knowledge/examples.schema.json</c> under <see cref="Root"/>.</summary>
         public FileInfo ExamplesSchema =>
@@ -288,6 +295,15 @@ namespace Hypha.Knowledge.Layout
         /// <exception cref="ArgumentException"><paramref name="tag"/> is <c>null</c>, empty or white space.</exception>
         public FileInfo Keywords(string tag) =>
             new(Path.Combine(this.TextualNotation(tag).FullName, KeywordDocument.FileName));
+
+        /// <summary>
+        /// Resolves <c>knowledge/&lt;tag&gt;/textual-notation/grammar.json</c> under <see cref="OutputRoot"/>.
+        /// </summary>
+        /// <param name="tag">The release tag.</param>
+        /// <returns>The release's productions, whether or not the file exists.</returns>
+        /// <exception cref="ArgumentException"><paramref name="tag"/> is <c>null</c>, empty or white space.</exception>
+        public FileInfo GrammarIndex(string tag) =>
+            new(Path.Combine(this.TextualNotation(tag).FullName, GrammarDocument.FileName));
 
         /// <summary>Resolves <c>knowledge/&lt;tag&gt;/model-library</c> under <see cref="OutputRoot"/>.</summary>
         /// <param name="tag">The release tag.</param>

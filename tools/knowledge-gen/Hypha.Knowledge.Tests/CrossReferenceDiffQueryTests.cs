@@ -9,6 +9,7 @@ namespace Hypha.Knowledge.Tests
     using System.Linq;
     using System.Text.Json.Nodes;
 
+    using Hypha.Knowledge.Comparison;
     using Hypha.Knowledge.CrossReferences;
     using Hypha.Knowledge.Lookup;
     using Hypha.Knowledge.Query;
@@ -33,18 +34,20 @@ namespace Hypha.Knowledge.Tests
         public void TearDown() => this.fixture.Dispose();
 
         [Test]
-        public void Unchanged_cross_references_have_no_changes_and_missing_ones_are_null()
+        public void Unchanged_cross_references_have_no_changes_and_missing_ones_are_not_compared()
         {
             this.Install(crossReferences: _ => { });
-            var unchanged = this.Diff();
+            var unchanged = this.Area();
 
             File.Delete(this.fixture.Layout.CrossReferences(Newer).FullName);
 
             Assert.Multiple(() =>
             {
-                Assert.That(unchanged.CrossReferences, Is.Not.Null.And.Empty);
-                Assert.That(this.Diff().CrossReferences, Is.Null);
-                Assert.That(this.Diff().Metamodel, Is.Empty);
+                Assert.That(unchanged.Status, Is.EqualTo(DiffArea.Unchanged));
+                Assert.That(unchanged.Changes, Is.Empty);
+                Assert.That(this.Area().Status, Is.EqualTo(DiffArea.NotCompared));
+                Assert.That(this.Area().Reason, Does.Contain($"hypha generate --tag {Newer}"));
+                Assert.That(this.Area(DiffAreas.Metamodel).Status, Is.EqualTo(DiffArea.Unchanged));
             });
         }
 
@@ -76,18 +79,16 @@ namespace Hypha.Knowledge.Tests
             });
 
             Assert.That(
-                this.Diff().CrossReferences,
+                this.Changes(),
                 Is.EqualTo(new[]
                 {
-                    new CrossReferenceChange("Feature", "class", "clause", "kerml 7.4.2", "changed", "provenance", Provenance.Derived, Provenance.Model),
-                    new CrossReferenceChange("PartUsage", "class", "clause", "sysml2 8.3.6.3", "removed", null, null, null),
-                    new CrossReferenceChange("PartUsage", "class", "clause", "sysml2 9.1", "added", null, null, null),
-                    new CrossReferenceChange("PartUsage", "class", "example", "examples/Engine.md", "added", null, null, null),
-                    new CrossReferenceChange("PartUsage", "class", "example", "examples/Wheel.md", "removed", null, null, null),
-                    new CrossReferenceChange(
-                        "PartUsage", "class", "feature", "kerml declaredName =", "changed", "productions", "Identification", "Identification, Other"),
-                    new CrossReferenceChange(
-                        "PartUsage", "class", "grammar", "sysml PartUsageDeclaration", "changed", "method", "declared-production", "production-name"),
+                    new VersionChange("Feature", "class", "kerml 7.4.2", "clause", "changed", "provenance", Provenance.Derived, Provenance.Model),
+                    new VersionChange("PartUsage", "class", "sysml2 8.3.6.3", "clause", "removed", null, null, null),
+                    new VersionChange("PartUsage", "class", "sysml2 9.1", "clause", "added", null, null, null),
+                    new VersionChange("PartUsage", "class", "examples/Engine.md", "example", "added", null, null, null),
+                    new VersionChange("PartUsage", "class", "examples/Wheel.md", "example", "removed", null, null, null),
+                    new VersionChange("PartUsage", "class", "kerml declaredName =", "feature", "changed", "productions", "Identification", "Identification, Other"),
+                    new VersionChange("PartUsage", "class", "sysml PartUsageDeclaration", "grammar", "changed", "method", "declared-production", "production-name"),
                 }));
         }
 
@@ -101,7 +102,7 @@ namespace Hypha.Knowledge.Tests
                 declaredName["productions"] = new JsonArray(productions.Select(production => (JsonNode)production).ToArray());
             });
 
-            Assert.That(this.Diff().CrossReferences, Is.Empty);
+            Assert.That(this.Changes(), Is.Empty);
         }
 
         [Test]
@@ -118,18 +119,18 @@ namespace Hypha.Knowledge.Tests
                     entries["Part"] = entry;
                 });
 
-            var expected = new[] { new CrossReferenceChange("Part", "class", "clause", "sysml2 8.3.6.3", "removed", null, null, null) };
+            var expected = new[] { new VersionChange("Part", "class", "sysml2 8.3.6.3", "clause", "removed", null, null, null) };
 
             Assert.Multiple(() =>
             {
-                Assert.That(this.Diff().CrossReferences, Is.EqualTo(expected));
-                Assert.That(this.fixture.Query.Diff(QueryFixture.Tag, Newer, "PartUsage").Value!.CrossReferences, Is.EqualTo(expected));
-                Assert.That(this.fixture.Query.Diff(QueryFixture.Tag, Newer, "Part").Value!.CrossReferences, Is.EqualTo(expected));
+                Assert.That(this.Changes(), Is.EqualTo(expected));
+                Assert.That(this.Changes(element: "PartUsage"), Is.EqualTo(expected));
+                Assert.That(this.Changes(element: "Part"), Is.EqualTo(expected));
             });
         }
 
         [Test]
-        public void The_edges_of_an_element_added_or_removed_are_not_listed()
+        public void An_element_only_one_release_has_is_added_or_removed_without_its_edges()
         {
             this.Install(crossReferences: document =>
             {
@@ -138,7 +139,42 @@ namespace Hypha.Knowledge.Tests
                 entries["WheelUsage"] = entries["PartUsage"]!.DeepClone();
             });
 
-            Assert.That(this.Diff().CrossReferences, Is.Empty);
+            Assert.Multiple(() =>
+            {
+                Assert.That(
+                    this.Changes(),
+                    Is.EqualTo(new[]
+                    {
+                        new VersionChange("VisibilityKind", "enumeration", null, null, "removed", null, null, null),
+                        new VersionChange("WheelUsage", "class", null, null, "added", null, null, null),
+                    }));
+                Assert.That(this.Changes(element: "WheelUsage").Single().Kind, Is.EqualTo("added"));
+                Assert.That(this.Changes(element: "VisibilityKind").Single().Kind, Is.EqualTo("removed"));
+            });
+        }
+
+        [Test]
+        public void Cross_references_of_which_only_one_side_had_the_specification_text_are_not_compared()
+        {
+            static void WithoutText(JsonNode document)
+            {
+                document["documents"]!.AsObject().Remove("sysml2");
+                Entry(document, "PartUsage")["clauses"]!.AsArray().Clear();
+            }
+
+            this.Install(crossReferences: WithoutText);
+            var newer = this.Area();
+            this.Install(older: WithoutText);
+            var neither = this.Area();
+            this.Install(crossReferences: document => document["documents"]!.AsObject()["sysml2"] = document["documents"]!["kerml"]!.DeepClone());
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(newer.Status, Is.EqualTo(DiffArea.NotCompared));
+                Assert.That(newer.Reason, Does.Contain($"of {Newer} were").And.Contain("(sysml2)").And.Contain($"hypha fetch --tag {Newer}"));
+                Assert.That(neither.Status, Is.EqualTo(DiffArea.Unchanged));
+                Assert.That(this.Area().Reason, Does.Contain($"of {QueryFixture.Tag} were"));
+            });
         }
 
         [Test]
@@ -153,39 +189,43 @@ namespace Hypha.Knowledge.Tests
             Assert.Multiple(() =>
             {
                 Assert.That(
-                    this.fixture.Query.Diff(QueryFixture.Tag, Newer, "Feature").Value!.CrossReferences,
-                    Is.EqualTo(new[] { new CrossReferenceChange("Feature", "class", "feature", "kerml declaredName =", "removed", null, null, null) }));
-                Assert.That(this.fixture.Query.Diff(QueryFixture.Tag, Newer, "VisibilityKind").Value!.CrossReferences, Is.Empty);
+                    this.Changes(element: "Feature"),
+                    Is.EqualTo(new[] { new VersionChange("Feature", "class", "kerml declaredName =", "feature", "removed", null, null, null) }));
+                Assert.That(this.Changes(element: "VisibilityKind"), Is.Empty);
             });
         }
 
         [Test]
-        public void Cross_references_of_different_schema_versions_are_null_and_the_metamodel_is_still_compared()
+        public void Cross_references_that_cannot_be_read_or_compared_do_not_stop_the_metamodel()
         {
             this.Install(
                 metamodel: document => document["classes"]!.AsArray().Single(node => (string?)node!["name"] == "Element")!["isAbstract"] = false,
                 crossReferences: document => document["schemaVersion"] = "9.9.9");
 
-            var diff = this.Diff();
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(diff.CrossReferences, Is.Null);
-                Assert.That(diff.Metamodel.Select(change => $"{change.Element} {change.Field}"), Is.EqualTo(new[] { "Element isAbstract" }));
-                Assert.That(this.fixture.Query.Diff(QueryFixture.Tag, Newer, "NoSuchElement").Found, Is.False);
-            });
-        }
-
-        [Test]
-        public void An_element_in_neither_release_is_not_found_before_the_cross_references_are_read()
-        {
-            this.Install(crossReferences: _ => { });
+            var mismatched = this.Area();
+            var metamodel = this.Changes(DiffAreas.Metamodel);
             File.WriteAllText(this.fixture.Layout.CrossReferences(Newer).FullName, "{}");
 
             Assert.Multiple(() =>
             {
-                Assert.That(this.fixture.Query.Diff(QueryFixture.Tag, Newer, "NoSuchElement").Found, Is.False);
-                Assert.That(() => this.Diff(), Throws.TypeOf<KnowledgeLookupException>());
+                Assert.That(mismatched.Status, Is.EqualTo(DiffArea.NotCompared));
+                Assert.That(mismatched.Reason, Does.Contain("9.9.9"));
+                Assert.That(metamodel.Select(change => $"{change.Element} {change.Field}"), Is.EqualTo(new[] { "Element isAbstract" }));
+                Assert.That(this.Area().Status, Is.EqualTo(DiffArea.NotCompared));
+                Assert.That(this.Area(DiffAreas.Metamodel).Status, Is.EqualTo(DiffArea.Changed));
+            });
+        }
+
+        [Test]
+        public void Without_a_metamodel_the_cross_references_are_compared_and_say_what_a_rename_looks_like()
+        {
+            this.Install(crossReferences: document => Entry(document, "PartUsage")["clauses"]!.AsArray().Clear());
+            File.Delete(this.fixture.Layout.MetamodelGraph(Newer).FullName);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(this.Area().Status, Is.EqualTo(DiffArea.Changed));
+                Assert.That(this.Area().Note, Does.Contain("renamed"));
             });
         }
 
@@ -204,21 +244,19 @@ namespace Hypha.Knowledge.Tests
                 crossReferences: document =>
                     Entry(document, "Feature")["clauses"]!.AsArray().Single(edge => (string?)edge!["clause"] == "7.4.2")!["provenance"] = Provenance.Model);
 
-            var diff = this.Diff();
-
             Assert.Multiple(() =>
             {
                 Assert.That(
-                    diff.Metamodel,
-                    Is.EqualTo(new[] { new MetamodelChange("Feature", "class", "renamedMember", "attribute", "renamed", "name", attribute, "renamedMember") }));
+                    this.Changes(DiffAreas.Metamodel),
+                    Is.EqualTo(new[] { new VersionChange("Feature", "class", "renamedMember", "attribute", "renamed", "name", attribute, "renamedMember") }));
                 Assert.That(
-                    diff.CrossReferences,
-                    Is.EqualTo(new[] { new CrossReferenceChange("Feature", "class", "clause", "kerml 7.4.2", "changed", "provenance", Provenance.Derived, Provenance.Model) }));
+                    this.Changes(),
+                    Is.EqualTo(new[] { new VersionChange("Feature", "class", "kerml 7.4.2", "clause", "changed", "provenance", Provenance.Derived, Provenance.Model) }));
             });
         }
 
         [Test]
-        public void An_element_another_was_renamed_to_is_not_compared_with_the_old_one_of_that_name()
+        public void An_element_another_was_renamed_to_is_not_compared_with_the_old_one_of_that_name_which_was_removed()
         {
             // A is renamed to B while the old B is removed: the old A is compared with the new B.
             var document = new CrossReferenceBuilder().Build(CrossReferenceBuilderTests.Inputs());
@@ -228,7 +266,7 @@ namespace Hypha.Knowledge.Tests
             var newer = document with { Entries = new Dictionary<string, CrossReferenceEntry>(StringComparer.Ordinal) { ["B"] = a } };
             var renames = new Dictionary<string, string>(StringComparer.Ordinal) { ["A"] = "B" };
 
-            Assert.That(new CrossReferenceDiffer().Compare(older, newer, renames), Is.Empty);
+            Assert.That(new CrossReferenceDiffer().Compare(older, newer, renames), Is.EqualTo(new[] { new VersionChange("B", b.Kind, null, null, "removed", null, null, null) }));
         }
 
         [Test]
@@ -254,7 +292,11 @@ namespace Hypha.Knowledge.Tests
         private static JsonObject Example(string file) =>
             new() { ["file"] = file, ["provenance"] = Provenance.Derived, ["method"] = "curated-front-matter" };
 
-        private ReleaseDiff Diff() => this.fixture.Query.Diff(QueryFixture.Tag, Newer).Value!;
+        private DiffArea Area(string area = DiffAreas.CrossReferences, string? element = null) =>
+            this.fixture.Query.Diff(QueryFixture.Tag, Newer, area: area, element: element).Value!.Areas.Single();
+
+        private IReadOnlyList<VersionChange> Changes(string area = DiffAreas.CrossReferences, string? element = null) =>
+            this.Area(area, element).Changes!;
 
         private void Install(Action<JsonNode>? metamodel = null, Action<JsonNode>? crossReferences = null, Action<JsonNode>? older = null)
         {

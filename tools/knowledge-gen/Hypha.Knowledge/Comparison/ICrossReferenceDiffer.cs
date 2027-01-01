@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Starion Group S.A.
 // SPDX-License-Identifier: Apache-2.0
 
-namespace Hypha.Knowledge.Query
+namespace Hypha.Knowledge.Comparison
 {
     using System;
     using System.Collections.Generic;
@@ -12,13 +12,13 @@ namespace Hypha.Knowledge.Query
     /// Compares two <c>cross-references.json</c> documents edge by edge, for the release diff.
     /// </summary>
     /// <remarks>
-    /// Only elements found in both releases are compared: an element added or removed is a metamodel
-    /// change, and its edges follow from it. An element renamed between the releases is compared under
+    /// An element that only one release has is one change, added or removed: its edges follow from it and are
+    /// not listed. An element renamed between the releases is compared under
     /// both of its names. Implementations must be safe to call from several threads at once.
     /// </remarks>
     public interface ICrossReferenceDiffer
     {
-        /// <summary>Every change to the edges of the elements found in both documents.</summary>
+        /// <summary>The elements only one document has, and every change to the edges of the ones in both.</summary>
         /// <param name="from">The older document.</param>
         /// <param name="to">The newer document.</param>
         /// <param name="renames">
@@ -29,7 +29,7 @@ namespace Hypha.Knowledge.Query
         /// <exception cref="ArgumentNullException">
         /// <paramref name="from"/>, <paramref name="to"/> or <paramref name="renames"/> is <c>null</c>.
         /// </exception>
-        IReadOnlyList<CrossReferenceChange> Compare(
+        IReadOnlyList<VersionChange> Compare(
             CrossReferenceDocument from, CrossReferenceDocument to, IReadOnlyDictionary<string, string> renames);
     }
 }

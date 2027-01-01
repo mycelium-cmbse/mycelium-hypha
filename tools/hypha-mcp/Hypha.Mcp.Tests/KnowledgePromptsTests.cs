@@ -19,6 +19,7 @@ namespace Hypha.Mcp.Tests
                 Assert.That(KnowledgePrompts.CiteSpecification("redefinition"), Does.Contain("about redefinition?").And.Contain("hypha_search_spec"));
                 Assert.That(KnowledgePrompts.ValidateNotation("part def Vehicle;"), Does.Contain("part def Vehicle;").And.Contain("hypha_syntax"));
                 Assert.That(KnowledgePrompts.ApiLookup("Which operation creates a project?"), Does.Contain("Which operation creates a project?").And.Contain("hypha_api"));
+                Assert.That(KnowledgePrompts.CompareReleases("What changed in 2026-07?"), Does.Contain("What changed in 2026-07?").And.Contain("hypha_diff"));
             });
         }
 
@@ -32,6 +33,7 @@ namespace Hypha.Mcp.Tests
                 KnowledgePrompts.CiteSpecification("redefinition"),
                 KnowledgePrompts.ValidateNotation("part def Vehicle;"),
                 KnowledgePrompts.ApiLookup("Which operation creates a project?"),
+                KnowledgePrompts.CompareReleases("What changed in 2026-07?"),
             };
 
             Assert.That(prompts, Is.All.Contains("hypha_release_status").And.All.Contains("memory"));
@@ -54,6 +56,7 @@ namespace Hypha.Mcp.Tests
                 Assert.That(() => KnowledgePrompts.CiteSpecification(value!), Throws.TypeOf<McpException>().With.Message.Contains("'topic'"));
                 Assert.That(() => KnowledgePrompts.ValidateNotation(value!), Throws.TypeOf<McpException>().With.Message.Contains("'notation'"));
                 Assert.That(() => KnowledgePrompts.ApiLookup(value!), Throws.TypeOf<McpException>().With.Message.Contains("'question'"));
+                Assert.That(() => KnowledgePrompts.CompareReleases(value!), Throws.TypeOf<McpException>().With.Message.Contains("'question'"));
             });
         }
     }

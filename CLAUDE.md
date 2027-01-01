@@ -45,6 +45,14 @@ member in a metaclass's context are computed by `metamodel-gen` with uml4net and
 them (no walking ancestors to collect members, no resolving a feature by its bare name). A question
 that needs a fact the JSON does not hold is a generator change first.
 
+**The diff compares generated files, one area at a time.** `Hypha.Knowledge.Comparison` holds an
+`IAreaComparer` per area (`Subject`, `Area`, `Order`, `Compare(from, to)`), registered as a collection, and
+`IVersionDiffer` runs those of one subject: `language`, `transformation` or `api`. Every change, whatever
+its area, is one `VersionChange`. A comparer that cannot read its data throws
+`KnowledgeLookupException`, which becomes that area's `not-compared` status and its reason, so the other
+areas are still compared. Library models and examples are scanned for documentation and whitespace, never
+parsed, and an answer never holds specification text.
+
 ## Build & test
 
 **.NET** (`tools/metamodel-gen`, `tools/knowledge-gen`, `tools/hypha-mcp`, `tools/hypha-cli` and `tools/hypha-launcher`, `net10.0`, NUnit), from
@@ -191,7 +199,7 @@ drives it.
   only match this per-repository-root layout, not the small, deliberately-committed XMI fixture under
   `tools/metamodel-gen/Hypha.Knowledge.Metamodel.Tests/Fixtures/` (see below).
 - **Committed, not per release:** `knowledge/README.md`, `knowledge/cross-references.schema.json`,
-  `knowledge/model-library.schema.json`, `knowledge/keywords.schema.json`, `knowledge/examples.schema.json`, `knowledge/metamodel.schema.json`, `knowledge/api-cross-references.schema.json` (hand-authored, describe the shape rather than one release's
+  `knowledge/model-library.schema.json`, `knowledge/keywords.schema.json`, `knowledge/grammar.schema.json`, `knowledge/examples.schema.json`, `knowledge/metamodel.schema.json`, `knowledge/api-cross-references.schema.json` (hand-authored, describe the shape rather than one release's
   content); `sources/PrimitiveTypes.xmi` (the OMG UML primitives library, shared and tag-independent);
   and the plugin's top-level `bin/`: `hypha-launch.exe` and `<rid>/hypha-launch`, the NativeAOT launcher of the MCP
   server (`tools/hypha-launcher/Hypha.Launcher`), its POSIX dispatch script `hypha-launch` and
@@ -246,6 +254,8 @@ kind of test tolerates non-deterministic output.
 - `knowledge/<tag>/textual-notation/grammar-{kerml,sysml,graphical}.md`: every production grouped by
   specification clause, with the metaclass it builds, the clause it is defined in and the metamodel
   features it populates. All three are **stated by the grammar**, not matched on a name.
+- `knowledge/<tag>/textual-notation/grammar.json` (+ `knowledge/grammar.schema.json`): the same
+  productions with their text, for programs. The diff reads it.
 - `knowledge/<tag>/textual-notation/index.md`: the release's keyword reference (read from its own
   BNF) and a link to every example; and `examples/`, one page per model the release ships (309),
   each ` ```sysml ` / ` ```kerml ` block a **byte-exact copy** of a `sources/<tag>/textual/` model,

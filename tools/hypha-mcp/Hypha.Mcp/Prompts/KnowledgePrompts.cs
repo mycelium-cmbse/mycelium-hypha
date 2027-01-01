@@ -58,6 +58,8 @@ namespace Hypha.Mcp.Prompts
               specification say about redefinition?";
             - the textual notation: which syntax builds an element and where a keyword is used, and checking a
               snippet, such as "Is part def Vehicle { attribute mass : Real[2..1]; } valid SysML v2?";
+            - what changed between two releases, such as "What changed in the model library between two releases, and
+              does it affect my model?";
             - the Systems Modeling API: PIM classes, API types and operations, such as "Which operation creates a
               project?";
             - the releases themselves: whether a newer one is offered (hypha_check_releases), what changed between two,
@@ -135,6 +137,29 @@ namespace Hypha.Mcp.Prompts
             than answering from memory. Use hypha_api with 'pim-class', 'type', 'operation', 'schema' and 'clause', and say
             which API version answered and how each link between the PIM and the REST API was established, as the
             result states it. {Grounding}
+            """;
+
+        /// <summary>States what changed between two versions, and what it means for the user's models.</summary>
+        /// <param name="question">The question.</param>
+        /// <returns>The request.</returns>
+        /// <exception cref="McpException"><paramref name="question"/> is blank.</exception>
+        [McpServerPrompt(Name = "compare_releases", Title = "Compare two releases")]
+        [Description("States what changed between two SysML v2 / KerML releases or Systems Modeling API versions, and whether it affects your models.")]
+        public static string CompareReleases(
+            [Description("The question, such as what changed between 2026-04 and 2026-07, and whether it affects my model.")] string question) =>
+            $"""
+            Answer this question about what changed between two versions: {Required(question, nameof(question))}
+            {Start} If I did not say which two versions, or whether I mean KerML and SysML ('language'), the SysML v1 to
+            v2 Transformation ('transformation') or the Systems Modeling API ('api'), ask me before comparing. If a version
+            is not installed, say so and offer to install it with hypha_install_release beside the default (makeDefault
+            false); do not install it unasked.
+            Call hypha_diff with the two versions and the subject first, without an area, and give me its summary: which
+            areas changed, which did not, and which were not compared and why. Then list the changes of the areas that
+            matter to my question with 'area', or of one name with 'element'. For a clause whose text differs, read it in
+            both versions with hypha_spec (or hypha_api 'clause') and quote both.
+            hypha_diff states facts, not whether a change breaks a model. If I ask about my own model, look in it for the
+            names, keywords and library elements that changed, and say which of them it uses, and that this is your
+            reading. {Grounding}
             """;
 
         /// <summary>The value of a prompt argument, which must not be blank.</summary>

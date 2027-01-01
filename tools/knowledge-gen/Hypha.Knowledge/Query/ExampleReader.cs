@@ -10,9 +10,6 @@ namespace Hypha.Knowledge.Query
     /// <summary>Reads the example models from the code block of their generated pages.</summary>
     public sealed class ExampleReader : IExampleReader
     {
-        /// <summary>What opens and closes the code block.</summary>
-        private const string Fence = "```";
-
         /// <summary>Reads the pages.</summary>
         private readonly IDocumentCache documents;
 
@@ -40,15 +37,9 @@ namespace Hypha.Knowledge.Query
 
             var file = source.Document.Examples[name].File;
             var page = KnowledgeLookup.ContainedFile(source.Folder, file, source.Release, regenerate: source.Regenerate);
-            var lines = this.documents.ReadText(page).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
-            // The last fence closes the block, since a comment of the model may hold one of its own.
-            var open = Array.FindIndex(lines, line => line.StartsWith(Fence, StringComparison.Ordinal));
-            var close = Array.FindLastIndex(lines, line => string.Equals(line, Fence, StringComparison.Ordinal));
-
-            return open >= 0 && close > open
-                ? new ExamplePage(open + 2, lines[(open + 1)..close])
-                : throw new KnowledgeLookupException(
+            return ModelPage.Lines(this.documents.ReadText(page))
+                ?? throw new KnowledgeLookupException(
                     $"The page '{file}' of release {source.Release} holds no model. Run '{source.Regenerate}'.");
         }
     }
