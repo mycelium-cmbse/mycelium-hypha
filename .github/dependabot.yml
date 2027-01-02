@@ -70,6 +70,10 @@ updates:
       # engines.vscode and the workflows' node-version.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # The host test's VS Code launcher needs Node 24.5 from 4.0.0 on, and the workflows use Node 22.
+      # Move this major by hand too, together with the workflows' node-version.
+      - dependency-name: "@vscode/test-electron"
+        update-types: ["version-update:semver-major"]
 
   # The specification extractor: uv.lock is what the CLI and the VS Code extension install through
   # uv, and what CI installs to lint and test it, so an update here is tested as it ships.
