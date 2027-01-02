@@ -167,7 +167,7 @@ namespace Hypha.Mcp.Tests
         [Test]
         public void Every_hypha_address_is_one_resource_template_of_markdown_pages()
         {
-            var templates = this.provider.GetServices<McpServerResource>().Select(resource => resource.ProtocolResourceTemplate).ToList();
+            var templates = this.provider.GetServices<McpServerResource>().Where(resource => resource.IsTemplated).Select(resource => resource.ProtocolResourceTemplate).ToList();
 
             Assert.Multiple(() =>
             {

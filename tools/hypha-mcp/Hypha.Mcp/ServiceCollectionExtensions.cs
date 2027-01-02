@@ -4,14 +4,17 @@
 namespace Hypha.Mcp
 {
     using System;
+    using System.Linq;
     using System.Reflection;
 
     using Hypha.Mcp.Prompts;
     using Hypha.Mcp.Resources;
+    using Hypha.Mcp.Skills;
     using Hypha.Mcp.Tools;
 
     using Microsoft.Extensions.DependencyInjection;
 
+    using ModelContextProtocol.Extensions.Skills;
     using ModelContextProtocol.Protocol;
 
     /// <summary>
@@ -32,9 +35,13 @@ namespace Hypha.Mcp
         /// test can add its own.
         /// </remarks>
         /// <param name="services">The services to add to.</param>
+        /// <param name="serveSkills">
+        /// Whether the server offers <see cref="HyphaSkills"/> to a client that reads skills from a server;
+        /// <c>false</c> when the client has them already.
+        /// </param>
         /// <returns>The server builder, so the caller can add a transport.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="services"/> is <c>null</c>.</exception>
-        public static IMcpServerBuilder AddHyphaMcp(this IServiceCollection services)
+        public static IMcpServerBuilder AddHyphaMcp(this IServiceCollection services, bool serveSkills = true)
         {
             ArgumentNullException.ThrowIfNull(services);
 
@@ -43,7 +50,7 @@ namespace Hypha.Mcp
                 ?? typeof(ServiceCollectionExtensions).Assembly.GetName().Version?.ToString()
                 ?? "0.0.0";
 
-            return services
+            var builder = services
                 .AddMcpServer(options =>
                 {
                     options.ServerInfo = new Implementation
@@ -68,6 +75,13 @@ namespace Hypha.Mcp
                 .WithRequestFilters(filters => filters
                     .AddGetPromptFilter(PromptArguments.RequireArguments)
                     .AddCallToolFilter(ToolRefusals.AsToolErrors));
+
+#pragma warning disable MCPEXP005 // The protocol's Skills extension is final, the SDK's support for it is not: only this call depends on it.
+            return serveSkills
+                ? builder.WithSkillPackages(HyphaSkills.All.Select(skill =>
+                    McpServerSkillPackage.Create([McpServerSkillFile.FromText(HyphaSkill.FileName, skill.Text, "text/markdown")])))
+                : builder;
+#pragma warning restore MCPEXP005
         }
     }
 }

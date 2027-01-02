@@ -6,5 +6,6 @@
     "linux-arm64": "d718f23f106a30c45c45652d88079af40a1a70fe42800add88db98ab06a5c919",
     "osx-x64": "92d1b5e0e50a7544e4a4a59ea0af3bc23860f08c2a091c2c038017743466d6ab",
     "osx-arm64": "e195a45bf1e94082eab307637a7277cb17b3e16fe065c6ed7e1a2e2822a1dfc4"
-  }
+  },
+  "image": null
 }

@@ -22,7 +22,7 @@ namespace Hypha.Knowledge.Releases
     /// <remarks>
     /// See <see cref="IReleaseOperationLock"/> for the protocol: two attempts, each recovering a stale
     /// lock first; the lock file is written and closed, never held open, so the other side can always
-    /// read it; and a lock is stale only when its owner process is known to be gone. The one addition is
+    /// read it; and a lock is stale only when its owner process is known to be gone. The first addition is
     /// the wait (<see cref="HyphaKnowledgeOptions.ReleaseLockWait"/>): while it lasts, a refusal is
     /// not thrown, so a lock that is held, or that another process is still creating or recovering, is
     /// taken once it is free. Between tries the waiter only reads the lock, every
@@ -30,6 +30,15 @@ namespace Hypha.Knowledge.Releases
     /// gone. The protocol creates the recovery file; running it on every poll would keep that file in
     /// place most of the time, and a waiter killed while it holds it would block every later
     /// acquisition until someone removed it by hand.
+    /// <para>
+    /// The second addition is the guard, <see cref="GuardFileName"/>, which an owner does hold open for as long
+    /// as it has the lock. A process id alone does not tell whether an owner is gone: in a container every
+    /// <c>hypha</c> is process 1, so a lock left by a container that was killed would look like this process's
+    /// own, and one held in another container like one of a process that is gone. The operating system lets go
+    /// of the guard when its owner ends, however it ends, so a guard that is held means a running owner, and a
+    /// lock with this process's id that this process did not write, without a guard, means one that is gone.
+    /// Another process's id is still looked up, since an older <c>hypha</c> holds no guard.
+    /// </para>
     /// </remarks>
     public sealed class ReleaseOperationLock : IReleaseOperationLock
     {
@@ -38,6 +47,9 @@ namespace Hypha.Knowledge.Releases
 
         /// <summary>The file that serialises stale-lock recovery, beside the lock file.</summary>
         public const string RecoveryFileName = FileName + ".recovery";
+
+        /// <summary>The file an owner holds open while it has the lock, beside the lock file.</summary>
+        public const string GuardFileName = FileName + ".guard";
 
         /// <summary>How many times the lock is tried, each failed try recovering a stale lock before the next.</summary>
         private const int Attempts = 2;
@@ -59,6 +71,18 @@ namespace Hypha.Knowledge.Releases
 
         /// <summary>The Linux and macOS error that a file to be created exclusively exists (<c>EEXIST</c>).</summary>
         private const int UnixFileExists = 17;
+
+        /// <summary>The Windows error that another handle holds a file (<c>ERROR_SHARING_VIOLATION</c>).</summary>
+        private const int WindowsSharingViolation = 32;
+
+        /// <summary>The Linux error that another process holds a file lock (<c>EWOULDBLOCK</c>).</summary>
+        private const int LinuxWouldBlock = 11;
+
+        /// <summary>The macOS error that another process holds a file lock (<c>EWOULDBLOCK</c>).</summary>
+        private const int MacWouldBlock = 35;
+
+        /// <summary>What every token of this process starts with, which tells its locks from another container's.</summary>
+        private static readonly string ProcessToken = Guid.NewGuid().ToString("N");
 
         /// <summary>UTF-8 without a byte-order mark, the encoding of the lock file.</summary>
         private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
@@ -132,7 +156,7 @@ namespace Hypha.Knowledge.Releases
             Directory.CreateDirectory(root.FullName);
 
             var lockFile = new FileInfo(Path.Combine(root.FullName, FileName));
-            var owner = JsonSerializer.Serialize(new { pid = Environment.ProcessId, token = Guid.NewGuid().ToString() });
+            var owner = JsonSerializer.Serialize(new { pid = Environment.ProcessId, token = $"{ProcessToken}.{Guid.NewGuid():N}" });
             var started = Stopwatch.GetTimestamp();
 
             while (true)
@@ -206,12 +230,14 @@ namespace Hypha.Knowledge.Releases
 
         /// <summary>
         /// Whether the lock is plainly still taken, judged by reading it only: a recovery is in progress,
-        /// or the lock names this process or a process that is running, or cannot be read as a lock yet
-        /// because it is still being written.
+        /// or the lock is one of this process or of another process that is running, or cannot be read as a
+        /// lock yet because it is still being written.
         /// </summary>
         /// <remarks>
         /// Creates nothing, unlike the protocol, so a waiter can call it on every poll. When it returns
         /// <c>false</c> the protocol runs again and decides: it takes a free lock, and recovers a stale one.
+        /// For a lock held in another container that is every poll, which is harmless: the guard refuses it
+        /// before anything is created.
         /// </remarks>
         /// <param name="root">The repository root.</param>
         /// <param name="lockFile">The lock file.</param>
@@ -237,12 +263,11 @@ namespace Hypha.Knowledge.Releases
             var owner = OwnerProcessId(content);
 
             return owner is not { } processId
-                || processId == Environment.ProcessId
-                || this.processes.IsRunning(processId);
+                || (processId == Environment.ProcessId ? IsOfThisProcess(content) : this.processes.IsRunning(processId));
         }
 
         /// <summary>
-        /// The two attempts of the protocol: create the lock, and when it exists, recover it
+        /// The two attempts of the protocol, under the guard: create the lock, and when it exists, recover it
         /// if it is stale and create it once more.
         /// </summary>
         /// <param name="root">The repository root.</param>
@@ -255,20 +280,152 @@ namespace Hypha.Knowledge.Releases
         private ReleaseOperationLease TryAcquire(
             DirectoryInfo root, FileInfo lockFile, string owner, CancellationToken cancellationToken)
         {
-            for (var attempt = 0; attempt < Attempts; attempt++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
+            cancellationToken.ThrowIfCancellationRequested();
 
-                if (TryCreate(root, lockFile.FullName, owner))
+            var guard = TakeGuard(root) ?? throw Held(lockFile);
+
+            try
+            {
+                for (var attempt = 0; attempt < Attempts; attempt++)
                 {
-                    return new ReleaseOperationLease(lockFile, owner, this.logger);
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    if (TryCreate(root, lockFile.FullName, owner))
+                    {
+                        return new ReleaseOperationLease(lockFile, owner, guard, this.logger);
+                    }
+
+                    this.Recover(root, lockFile);
                 }
 
-                this.Recover(root, lockFile);
+                throw new ReleaseOperationLockException("Could not acquire the hypha release-operation lock. Try again.");
+            }
+            catch
+            {
+                ReleaseGuard(guard);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Lets go of the guard and removes its file, in an order in which no one else can take the file that
+        /// is being removed. Never throws: a file left behind is held by nobody, and is taken as it is.
+        /// </summary>
+        /// <param name="guard">The guard.</param>
+        internal static void ReleaseGuard(FileStream guard)
+        {
+            try
+            {
+                // Windows removes it on closing (see TakeGuard); elsewhere it goes while it is still held.
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.Delete(guard.Name);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Left behind, which costs nothing.
             }
 
-            throw new ReleaseOperationLockException("Could not acquire the hypha release-operation lock. Try again.");
+            guard.Dispose();
         }
+
+        /// <summary>Takes the guard, which the operating system lets go of when this process ends.</summary>
+        /// <param name="root">The repository root.</param>
+        /// <returns>The open guard; <c>null</c> when another owner holds it.</returns>
+        /// <exception cref="ReleaseOperationLockException">Creating the guard was refused with access denied.</exception>
+        private static FileStream? TakeGuard(DirectoryInfo root)
+        {
+            var path = Path.Combine(root.FullName, GuardFileName);
+
+            try
+            {
+                // Sharing nothing is what makes .NET lock the file on Linux and macOS. On Windows the folder
+                // stays removable, and the file goes with its last handle, also when the process is killed.
+                var guard = OperatingSystem.IsWindows()
+                    ? new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Delete, 1, FileOptions.DeleteOnClose)
+                    : new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+
+                if (File.Exists(path))
+                {
+                    return guard;
+                }
+
+                // Opened just before its last owner removed it, so it guards nothing.
+                guard.Dispose();
+
+                return null;
+            }
+            catch (IOException exception) when (IsHeld(exception))
+            {
+                return null;
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                throw CannotCreate(root, path, exception);
+            }
+        }
+
+        /// <summary>Whether opening the guard failed because another owner holds it.</summary>
+        /// <param name="exception">The error opening it.</param>
+        /// <returns><c>true</c> when it is held.</returns>
+        private static bool IsHeld(IOException exception)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return (exception.HResult & 0xFFFF) == WindowsSharingViolation;
+            }
+
+            return exception.HResult == (OperatingSystem.IsMacOS() ? MacWouldBlock : LinuxWouldBlock);
+        }
+
+        /// <summary>Whether this process wrote a lock, rather than one with the same id in another container.</summary>
+        /// <param name="content">The lock file's content.</param>
+        /// <returns><c>true</c> when it did.</returns>
+        private static bool IsOfThisProcess(string content) => content.Contains(ProcessToken, StringComparison.Ordinal);
+
+        /// <summary>The refusal of a lock whose guard is held.</summary>
+        /// <param name="lockFile">The lock file, which tells whether this process holds it.</param>
+        /// <returns>The refusal.</returns>
+        private static ReleaseOperationLockException Held(FileInfo lockFile)
+        {
+            try
+            {
+                if (IsOfThisProcess(Read(lockFile)))
+                {
+                    return HeldHere();
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Being taken or released this instant, by whom is not known.
+            }
+
+            return HeldElsewhere();
+        }
+
+        /// <summary>The refusal of a lock this process holds.</summary>
+        /// <returns>The refusal.</returns>
+        private static ReleaseOperationLockException HeldHere() =>
+            new("A hypha release operation is already running in this process. Wait for it to finish "
+                + "before starting another.");
+
+        /// <summary>The refusal of a lock another owner holds.</summary>
+        /// <returns>The refusal.</returns>
+        private static ReleaseOperationLockException HeldElsewhere() =>
+            new("A hypha release operation is already running in another process or VS Code window, or in "
+                + "another container. Wait for it to finish before trying again.");
+
+        /// <summary>The refusal of a file that cannot be created.</summary>
+        /// <param name="root">The repository root.</param>
+        /// <param name="path">The file.</param>
+        /// <param name="exception">The error creating it.</param>
+        /// <returns>The refusal.</returns>
+        private static ReleaseOperationLockException CannotCreate(DirectoryInfo root, string path, UnauthorizedAccessException exception) =>
+            new(
+                $"{Path.GetFileName(path)} in {root.FullName} cannot be created right now; it may still be "
+                + "being removed by another hypha process or VS Code window. Try again.",
+                exception);
 
         /// <summary>
         /// Creates <paramref name="path"/> exclusively and writes <paramref name="content"/> to it, closing it
@@ -349,17 +506,15 @@ namespace Hypha.Knowledge.Releases
             }
             catch (UnauthorizedAccessException exception)
             {
-                throw new ReleaseOperationLockException(
-                    $"{Path.GetFileName(path)} in {root.FullName} cannot be created right now; it may still be "
-                    + "being removed by another hypha process or VS Code window. Try again.",
-                    exception);
+                throw CannotCreate(root, path, exception);
             }
         }
 
         /// <summary>
         /// Removes the lock when its owner process is known to be gone, under the exclusively created
         /// <see cref="RecoveryFileName"/>, which is deleted again afterwards. A lock released in the meantime
-        /// is left for the next attempt.
+        /// is left for the next attempt. The caller has the guard, so a lock with this process's id that this
+        /// process did not write is one left by another container.
         /// </summary>
         /// <param name="root">The repository root.</param>
         /// <param name="lockFile">The lock file.</param>
@@ -403,18 +558,14 @@ namespace Hypha.Knowledge.Releases
                         + "remains unreadable, make sure no hypha process or VS Code window is changing releases, "
                         + $"then remove {FileName} from {root.FullName}.");
 
-                if (owner == Environment.ProcessId)
+                if (IsOfThisProcess(existing))
                 {
-                    throw new ReleaseOperationLockException(
-                        "A hypha release operation is already running in this process. Wait for it to finish "
-                        + "before starting another.");
+                    throw HeldHere();
                 }
 
-                if (this.processes.IsRunning(owner))
+                if (owner != Environment.ProcessId && this.processes.IsRunning(owner))
                 {
-                    throw new ReleaseOperationLockException(
-                        "A hypha release operation is already running in another process or VS Code window. "
-                        + "Wait for it to finish before trying again.");
+                    throw HeldElsewhere();
                 }
 
                 File.Delete(lockFile.FullName);

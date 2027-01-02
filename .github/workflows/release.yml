@@ -1,8 +1,9 @@
 name: Release
 
-# Ships the generator two ways, from one codebase:
+# Ships the generator three ways, from one codebase:
 #   * a `dotnet tool` package, for anyone who has the .NET 10 SDK
 #   * a self-contained executable per platform, for anyone who has no toolchain at all
+#   * a container image (container-image.yml, called at the end), for a machine that may not run the executable
 #
 # NativeAOT is deliberately not attempted: Handlebars.Net compiles its templates at runtime through
 # expression trees, and uml4net is reflection-heavy over XMI. Self-contained already solves the
@@ -17,18 +18,20 @@ on:
         type: string
 
 permissions:
-  contents: write
-  # Build provenance and the SBOM attestation of each archive and the .nupkg (actions/attest): the OIDC
-  # token signs them through Sigstore, and the attestations and their artifact records are stored with
-  # the repository. The same token buys the short-lived nuget.org key (NuGet/login).
-  id-token: write
-  attestations: write
-  artifact-metadata: write
+  contents: read
 
 jobs:
   release:
     name: Pack, publish and release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # Build provenance and the SBOM attestation of each archive and the .nupkg (actions/attest): the OIDC
+      # token signs them through Sigstore, and the attestations and their artifact records are stored with
+      # the repository. The same token buys the short-lived nuget.org key (NuGet/login).
+      id-token: write
+      attestations: write
+      artifact-metadata: write
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -226,6 +229,12 @@ jobs:
             echo "Or download the self-contained build for your platform below - it bundles the .NET"
             echo "runtime, so nothing needs installing."
             echo
+            echo "Or run the container image, once its build has followed this release:"
+            echo
+            echo '```sh'
+            echo "podman run -i --rm --read-only --tmpfs /tmp:exec --cap-drop=all --security-opt=no-new-privileges -v mycelium-hypha:/data ghcr.io/mycelium-cmbse/mycelium-hypha:${VERSION} --help"
+            echo '```'
+            echo
             echo "Each archive (and the \`.nupkg\`) carries an SPDX 2.2 SBOM under \`_manifest/\`, and"
             echo "\`hypha-tools-${VERSION}.cdx.json\` is the CycloneDX SBOM of the release. Check a file's"
             echo "build provenance and SBOM:"
@@ -290,3 +299,18 @@ jobs:
             ReleaseBuilds/*.nupkg \
             ReleaseBuilds/*.cdx.json \
             THIRD-PARTY-NOTICES.txt
+
+  container:
+    name: Container image
+    # After the release, since the image is built from its tag. When only this fails, run it again on its
+    # own: the Container image workflow, started by hand with the version.
+    needs: release
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    uses: ./.github/workflows/container-image.yml
+    with:
+      version: ${{ inputs.version }}

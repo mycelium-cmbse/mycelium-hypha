@@ -196,12 +196,9 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
-        public void A_lock_another_process_holds_is_refused_before_anything_changes()
+        public async Task A_lock_another_operation_holds_is_refused_before_anything_changes()
         {
-            // The current process is alive, so its lock is not stale; without a wait it is refused at once.
-            File.WriteAllText(
-                Path.Combine(this.workspace.FullName, ReleaseOperationLock.FileName),
-                $"{{\"pid\": {Environment.ProcessId}, \"token\": \"other\"}}");
+            await using var held = await new ReleaseOperationLock(this.layout, new SystemProcessProbe(), NullLogger<ReleaseOperationLock>.Instance).AcquireAsync();
 
             Assert.Multiple(() =>
             {

@@ -28,7 +28,7 @@ namespace Hypha.Tools.Tests
                 Is.EquivalentTo(new[]
                 {
                     "discover", "fetch", "generate", "list", "lookup", "query", "move-window", "use", "remove", "check",
-                    "serve", "migrate", "api",
+                    "serve", "migrate", "skills", "api",
                 }));
         }
 
@@ -45,16 +45,17 @@ namespace Hypha.Tools.Tests
         [Test]
         public void Every_verb_has_an_action_bound_to_it()
         {
-            // A verb with no action parses and then does nothing, which looks like success. `api` is
-            // the one exception: it only groups its own verbs, and those are held to the same rule.
+            // A verb with no action parses and then does nothing, which looks like success. `api` and
+            // `skills` only group verbs of their own, and those are held to the same rule.
             var verbs = this.root.Subcommands
                 .Where(command => command.Subcommands.Count == 0)
                 .Concat(this.Api().Subcommands)
+                .Concat(this.root.Subcommands.Single(command => command.Name == "skills").Subcommands)
                 .ToList();
 
             Assert.Multiple(() =>
             {
-                Assert.That(verbs, Has.Count.EqualTo(17));
+                Assert.That(verbs, Has.Count.EqualTo(18));
                 Assert.That(verbs.Select(command => command.Action), Has.All.Not.Null);
             });
         }

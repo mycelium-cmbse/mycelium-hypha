@@ -1,6 +1,6 @@
 {
   "name": "hypha",
-  "displayName": "Hypha — SysML v2 Agent",
+  "displayName": "mycelium-hypha: SysML v2 Agent",
   "version": "4.0.0",
   "hyphaVersion": "3.0.0",
   "hyphaSha256": {
@@ -10,7 +10,8 @@
     "osx-x64": "92d1b5e0e50a7544e4a4a59ea0af3bc23860f08c2a091c2c038017743466d6ab",
     "osx-arm64": "e195a45bf1e94082eab307637a7277cb17b3e16fe065c6ed7e1a2e2822a1dfc4"
   },
-  "description": "Hypha is the AI agent of the Mycelium ecosystem: a connecting filament between engineers and the SysML v2 specification. Provides skills and an MCP server for KerML/SysML v2 metamodel lookup, standard model library lookup, Systems Modeling API lookup, normative spec citation, and SysML v2 textual-notation validation.",
+  "hyphaImage": null,
+  "description": "mycelium-hypha is the AI agent of the Mycelium ecosystem: a connecting filament between engineers and the SysML v2 specification. Provides skills and an MCP server for KerML/SysML v2 metamodel lookup, standard model library lookup, Systems Modeling API lookup, normative spec citation, and SysML v2 textual-notation validation.",
   "author": {
     "name": "Starion Group S.A.",
     "url": "https://github.com/mycelium-cmbse"
@@ -31,5 +32,11 @@
   "server": {
     "name": "hypha",
     "command": "bin/hypha-launch"
+  },
+  "containerSetting": {
+    "type": "boolean",
+    "title": "Run mycelium-hypha in a container",
+    "description": "Leave this off unless Windows security blocks hypha.exe. When it is on, mycelium-hypha runs in its container image, with Podman or Docker, which has to be installed and running.",
+    "default": false
   }
 }

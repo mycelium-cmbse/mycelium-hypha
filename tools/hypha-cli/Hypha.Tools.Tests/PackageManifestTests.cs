@@ -7,6 +7,7 @@ namespace Hypha.Tools.Tests
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
+    using System.Text;
     using System.Text.Json.Nodes;
     using System.Text.RegularExpressions;
 
@@ -99,6 +100,83 @@ namespace Hypha.Tools.Tests
             });
         }
 
+        [Test]
+        public void The_container_setting_is_off_by_default_and_reaches_the_launcher()
+        {
+            var plugin = JsonNode.Parse(PackageManifests.Render(this.source)[PackageManifests.ClaudePlugin])!;
+            var bundle = JsonNode.Parse(PackageManifests.Render(this.source)[PackageManifests.DesktopBundle])!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(plugin["userConfig"]!["container"]!["default"]!.GetValue<bool>(), Is.False);
+                Assert.That(bundle["user_config"]!["container"]!["default"]!.GetValue<bool>(), Is.False);
+                Assert.That((string?)plugin["mcpServers"]!["hypha"]!["env"]!["HYPHA_CONTAINER"], Is.EqualTo("${user_config.container}"));
+                Assert.That((string?)bundle["server"]!["mcp_config"]!["env"]!["HYPHA_CONTAINER"], Is.EqualTo("${user_config.container}"));
+            });
+        }
+
+        [Test]
+        public void The_package_pins_the_container_image_of_its_hypha_by_digest()
+        {
+            var image = (string?)this.source["hyphaImage"];
+
+            // The first image is the one of the first tools release after 3.0.0.
+            if (this.source["hyphaVersion"]!.GetValue<string>() == "3.0.0")
+            {
+                Assert.That(image, Is.Null);
+            }
+            else
+            {
+                Assert.That(image, Does.Match("^ghcr\\.io/mycelium-cmbse/mycelium-hypha@sha256:[0-9a-f]{64}$"));
+            }
+        }
+
+        [TestCase("hypha-launch.exe")]
+        [TestCase("linux-x64/hypha-launch")]
+        [TestCase("linux-arm64/hypha-launch")]
+        [TestCase("osx-x64/hypha-launch")]
+        [TestCase("osx-arm64/hypha-launch")]
+        public void The_committed_launchers_know_the_container_once_an_image_is_pinned(string launcher)
+        {
+            if (this.source["hyphaImage"] is null)
+            {
+                Assert.Ignore("No image is pinned yet.");
+            }
+
+            // A launcher from before the setting would ignore it and download the hypha that is blocked. Run
+            // the Launcher binaries workflow when this fails.
+            var binary = File.ReadAllBytes(Path.Combine(Root.FullName, "bin", launcher));
+
+            Assert.Multiple(() =>
+            {
+                foreach (var variable in new[] { "HYPHA_CONTAINER", "HYPHA_SKILLS" })
+                {
+                    Assert.That(binary.AsSpan().IndexOf(Encoding.Unicode.GetBytes(variable)), Is.GreaterThanOrEqualTo(0), variable);
+                }
+            });
+        }
+
+        [Test]
+        public void A_change_to_what_the_container_image_is_built_from_tests_the_image()
+        {
+            var copied = Read("packaging/container/Containerfile").Split('\n')
+                .Where(line => line.StartsWith("COPY ", StringComparison.Ordinal) && !line.Contains("--from=", StringComparison.Ordinal))
+                .SelectMany(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)[1..^1])
+                .Select(source => Directory.Exists(Path.Combine(Root.FullName, source)) ? source + "/**" : source)
+                .ToList();
+            var watched = Read(".github/workflows/container-image-test.yml").Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith("- ", StringComparison.Ordinal))
+                .Select(line => line[2..])
+                .ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(copied, Does.Contain("tools/**").And.Contain("NuGet.config"));
+                Assert.That(copied, Is.SubsetOf(watched));
+            });
+        }
+
         [TestCase(".github/workflows/desktop-bundle.yml")]
         [TestCase(".github/workflows/release.yml")]
         public void A_release_workflow_publishes_its_release_with_every_asset_and_an_attested_sbom(string path)
@@ -159,7 +237,68 @@ namespace Hypha.Tools.Tests
             Assert.Multiple(() =>
             {
                 Assert.That(references, Is.Not.Empty);
-                Assert.That(references, Has.All.Match(@"^[\w.-]+/[\w./-]+@[0-9a-f]{40}\s+# v\d+\.\d+\.\d+$"));
+                Assert.That(references.Where(reference => !reference.StartsWith("./", StringComparison.Ordinal)), Has.All.Match(@"^[\w.-]+/[\w./-]+@[0-9a-f]{40}\s+# v\d+\.\d+\.\d+$"));
+
+                // One of the repository's own workflows comes from the commit that calls it.
+                Assert.That(references.Where(reference => reference.StartsWith("./", StringComparison.Ordinal)), Has.All.Match(@"^\./\.github/workflows/[\w-]+\.yml$"));
+            });
+        }
+
+        [Test]
+        public void The_container_image_pins_its_base_images_to_a_digest_of_the_target_framework_s_dotnet()
+        {
+            var bases = Regex.Matches(Read("packaging/container/Containerfile"), @"^FROM (\S+)", RegexOptions.Multiline)
+                .Select(match => match.Groups[1].Value)
+                .ToList();
+            var framework = Regex.Match(Read("tools/hypha-cli/Hypha.Tools/Hypha.Tools.csproj"), @"<TargetFramework>net(\d+\.\d+)</TargetFramework>").Groups[1].Value;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(bases, Has.Count.EqualTo(2), "the SDK that builds hypha and the runtime that runs it");
+                Assert.That(bases, Has.All.Match($@"^mcr\.microsoft\.com/dotnet/(sdk|runtime):{Regex.Escape(framework)}\.\d+-alpine[\d.]+@sha256:[0-9a-f]{{64}}$"));
+            });
+        }
+
+        [Test]
+        public void The_tools_release_publishes_the_container_image_once_the_release_is_out()
+        {
+            var jobs = Read(".github/workflows/release.yml").ReplaceLineEndings("\n").Split("\n  container:\n");
+            Assert.That(jobs, Has.Length.EqualTo(2), "the image is published in a job of its own");
+
+            var image = Read(".github/workflows/container-image.yml").ReplaceLineEndings("\n").Split("\n  publish:\n");
+            Assert.That(image, Has.Length.EqualTo(2), "what is published has been built and tested by another job");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(jobs[1], Does.Contain("needs: release"), "it is built from the release's tag");
+                Assert.That(jobs[1], Does.Contain("uses: ./.github/workflows/container-image.yml"));
+
+                Assert.That(image[0], Does.Contain("uses: ./.github/workflows/container-image-test.yml"));
+                Assert.That(image[0], Does.Not.Contain("pull_request"), "a pull request never publishes");
+                Assert.That(image[1], Does.Contain("needs: build"));
+                Assert.That(image[1], Does.Contain("uses: actions/attest@"), "its build provenance is attested");
+
+                // A published version never changes: it is pushed once, after the check that it is not there.
+                Assert.That(Regex.Matches(image[1], "docker://"), Has.Count.EqualTo(1), "one tag, and no latest");
+                Assert.That(image[1], Does.Contain("docker://$IMAGE:$VERSION"));
+                Assert.That(image[1].IndexOf("is published already", StringComparison.Ordinal), Is.Positive.And.LessThan(image[1].IndexOf("docker://", StringComparison.Ordinal)));
+            });
+        }
+
+        [Test]
+        public void New_base_images_are_proposed_by_a_workflow_that_tests_them_and_cannot_publish()
+        {
+            var test = Read(".github/workflows/container-image-test.yml");
+            var update = Read(".github/workflows/container-base-images.yml");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(test, Does.Not.Contain(": write"), "testing an image needs no right to change anything");
+                Assert.That(update, Does.Contain("uses: ./.github/workflows/container-image-test.yml"));
+                Assert.That(update, Does.Not.Contain("packages: write"));
+
+                // One of the two updates the images, or each would undo the other's pull request.
+                Assert.That(Read(".github/dependabot.yml"), Does.Not.Contain("package-ecosystem: docker"));
             });
         }
 

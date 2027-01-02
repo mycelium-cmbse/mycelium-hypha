@@ -4,6 +4,7 @@
 namespace Hypha.Launcher
 {
     using System;
+    using System.Collections.Generic;
     using System.IO;
     using System.Text.Json;
     using System.Threading;
@@ -31,6 +32,12 @@ namespace Hypha.Launcher
         /// <summary>How many folders above the launcher <c>bin/hypha-launch.json</c> may be: <c>bin/</c> on Windows, <c>bin/&lt;rid&gt;/</c> elsewhere.</summary>
         private const int ManifestSearchDepth = 3;
 
+        /// <summary>The variable that turns the skills <c>hypha serve</c> offers off; an older <c>hypha</c> ignores it.</summary>
+        public const string SkillsVariable = "HYPHA_SKILLS";
+
+        /// <summary>The folder of a client package that holds its skills, beside <c>bin/</c>.</summary>
+        private const string SkillsFolder = "skills";
+
         /// <summary>Reads an environment variable.</summary>
         private readonly Func<string, string?> getEnvironmentVariable;
 
@@ -39,6 +46,9 @@ namespace Hypha.Launcher
 
         /// <summary>Downloads and verifies a <c>hypha</c> release.</summary>
         private readonly CliProvisioner provisioner;
+
+        /// <summary>Runs <c>hypha</c> in a container, when the user asks for that.</summary>
+        private readonly ContainerEngine containers;
 
         /// <summary>Initializes a new instance of the <see cref="Launch"/> class.</summary>
         /// <param name="getEnvironmentVariable">Reads an environment variable.</param>
@@ -54,6 +64,7 @@ namespace Hypha.Launcher
             this.getEnvironmentVariable = getEnvironmentVariable;
             this.getFolderPath = getFolderPath;
             this.provisioner = provisioner;
+            this.containers = new ContainerEngine(getEnvironmentVariable);
         }
 
         /// <summary>Finds <c>bin/hypha-launch.json</c> above the launcher.</summary>
@@ -95,6 +106,33 @@ namespace Hypha.Launcher
                 : null;
         }
 
+        /// <summary>
+        /// The variables to start <c>hypha</c> with, besides the launcher's own: a package that carries the skills
+        /// turns off the ones the server offers, or its user would see each of them twice.
+        /// </summary>
+        /// <param name="baseDirectory">The launcher's own folder, where the package's <c>bin/</c> is.</param>
+        /// <returns>The variables; none when the package has no skills, or the user decided about them already.</returns>
+        public IReadOnlyDictionary<string, string> ServerEnvironment(DirectoryInfo baseDirectory)
+        {
+            ArgumentNullException.ThrowIfNull(baseDirectory);
+
+            var package = FindManifest(baseDirectory)?.Directory?.Parent;
+            var turnedOff = package is not null
+                            && Directory.Exists(Path.Combine(package.FullName, SkillsFolder))
+                            && string.IsNullOrWhiteSpace(this.getEnvironmentVariable(SkillsVariable));
+
+            return turnedOff ? new Dictionary<string, string> { [SkillsVariable] = "off" } : new Dictionary<string, string>();
+        }
+
+        /// <summary>Whether the <c>hypha</c> started with <see cref="ServerEnvironment"/> offers its skills to the client.</summary>
+        /// <param name="baseDirectory">The launcher's own folder, where the package's <c>bin/</c> is.</param>
+        /// <returns><c>false</c> when they are turned off.</returns>
+        public bool OffersSkills(DirectoryInfo baseDirectory) =>
+            !string.Equals(
+                this.ServerEnvironment(baseDirectory).GetValueOrDefault(SkillsVariable) ?? this.getEnvironmentVariable(SkillsVariable)?.Trim(),
+                "off",
+                StringComparison.OrdinalIgnoreCase);
+
         /// <summary>Finds, or provisions, the <c>hypha</c> to start.</summary>
         /// <param name="baseDirectory">The launcher's own folder, where the package's <c>bin/</c> is.</param>
         /// <param name="rid">The runtime identifier of this platform, such as <c>win-x64</c>.</param>
@@ -104,12 +142,14 @@ namespace Hypha.Launcher
         {
             var located = this.Locate(baseDirectory, rid);
 
-            return located.NeedsDownload ? await this.DownloadAsync(located, rid, cancellationToken) : located;
+            return located.NeedsDownload ? await this.DownloadAsync(located, baseDirectory, rid, cancellationToken) : located;
         }
 
         /// <summary>
         /// Finds the <c>hypha</c> to start without the network: <c>HYPHA_BIN</c>, or the version the package
-        /// names when it is cached already; otherwise the download it still needs, or why there is none.
+        /// names when it is cached already; otherwise the download it still needs, or why there is none. It asks no
+        /// container engine anything, since one that stalls would keep the client waiting: whether the image is
+        /// there is for <see cref="DownloadAsync"/> to find out.
         /// </summary>
         /// <param name="baseDirectory">The launcher's own folder, where the package's <c>bin/</c> is.</param>
         /// <param name="rid">The runtime identifier of this platform, such as <c>win-x64</c>.</param>
@@ -146,6 +186,11 @@ namespace Hypha.Launcher
                     + $"Reinstall it, or set {BinVariable} to an installed hypha {MinimumVersion} or later.");
             }
 
+            if (this.containers.IsRequested)
+            {
+                return this.LocateImage(manifest!, version);
+            }
+
             DirectoryInfo home;
             try
             {
@@ -174,6 +219,39 @@ namespace Hypha.Launcher
                 : LaunchTarget.Pending(version, cache, sha256);
         }
 
+        /// <summary>Finds the container image of the version a package names.</summary>
+        /// <param name="manifest">The package's manifest.</param>
+        /// <param name="version">The version it names.</param>
+        /// <returns>The image to start, or why there is none.</returns>
+        private LaunchTarget LocateImage(FileInfo manifest, string version)
+        {
+            var image = Read(manifest)?.Image;
+            if (!ContainerEngine.IsPinned(image))
+            {
+                return LaunchTarget.Missing(
+                    $"hypha is set to run in a container, but this package pins no container image of hypha {version}. "
+                    + "Update the package, or turn the setting off.",
+                    version);
+            }
+
+            var engine = this.containers.Find(out var failure);
+            if (engine is null)
+            {
+                return LaunchTarget.Missing(failure!, version);
+            }
+
+            return LaunchTarget.PendingImage(version, engine, image!);
+        }
+
+        /// <summary>The container to start once its image is there.</summary>
+        /// <param name="baseDirectory">The launcher's own folder.</param>
+        /// <param name="engine">The container engine.</param>
+        /// <param name="image">The image.</param>
+        /// <param name="version">The version in it.</param>
+        /// <returns>The target.</returns>
+        private LaunchTarget InContainer(DirectoryInfo baseDirectory, FileInfo engine, string image, string version) =>
+            LaunchTarget.InContainer(engine, this.containers.RunArguments(image, this.ServerEnvironment(baseDirectory)), version);
+
         /// <summary>Reads a manifest.</summary>
         /// <param name="manifest">The manifest.</param>
         /// <returns>The manifest, or <c>null</c> when it cannot be read.</returns>
@@ -191,13 +269,17 @@ namespace Hypha.Launcher
             }
         }
 
-        /// <summary>Downloads the version a <see cref="Locate"/> result still needs.</summary>
+        /// <summary>Downloads the version a <see cref="Locate"/> result still needs, or pulls its image unless the engine has it.</summary>
         /// <param name="pending">The pending download.</param>
+        /// <param name="baseDirectory">The launcher's own folder, where the package's <c>bin/</c> is.</param>
         /// <param name="rid">The runtime identifier of this platform.</param>
-        /// <param name="cancellationToken">Cancels the download.</param>
-        /// <returns>The executable, or why there is none and how to fix it; never an exception.</returns>
+        /// <param name="cancellationToken">
+        /// Cancels a download, or asking the engine for an image. A pull that has begun goes on, so that the next
+        /// start finds the image.
+        /// </param>
+        /// <returns>The executable, or why there is none and how to fix it; an exception only when cancelled.</returns>
         /// <exception cref="ArgumentException"><paramref name="pending"/> needs no download.</exception>
-        public async Task<LaunchTarget> DownloadAsync(LaunchTarget pending, string rid, CancellationToken cancellationToken = default)
+        public async Task<LaunchTarget> DownloadAsync(LaunchTarget pending, DirectoryInfo baseDirectory, string rid, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(pending);
             if (!pending.NeedsDownload)
@@ -206,6 +288,22 @@ namespace Hypha.Launcher
             }
 
             var version = pending.Version!;
+
+            if (pending is { Engine: { } engine, Image: { } image })
+            {
+                var refusal = await ContainerEngine.HasImageAsync(engine, image, cancellationToken: cancellationToken)
+                    ? null
+                    : await ContainerEngine.PullAsync(engine, image, CancellationToken.None);
+
+                return refusal is null
+                    ? this.InContainer(baseDirectory, engine, image, version)
+                    : LaunchTarget.Missing(
+                        $"the container image of hypha {version} could not be pulled with {Path.GetFileNameWithoutExtension(engine.Name)}: {refusal.TrimEnd('.')}. "
+                        + "Check the network connection and that the container engine is running (podman machine start, or Docker Desktop), then "
+                        + "restart this server in the client. To run hypha without a container, turn the setting off.",
+                        version);
+            }
+
             FileInfo? found;
             string? reason;
             try

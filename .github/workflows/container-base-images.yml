@@ -1,0 +1,231 @@
+name: Container base images
+
+# Checks whether Microsoft has published newer base images than packaging/container/Containerfile names:
+# the newest patch of the same .NET major.minor on the newest Alpine, or the same version rebuilt with
+# Alpine's fixes, which changes the digest only. If so, it opens a pull request against development that
+# updates both FROM lines, builds and tests the image from it, and reports the result there.
+#
+# .NET security releases ship on Patch Tuesday (the second Tuesday of the month); the weekly run on
+# Wednesday picks them up the next day, and also catches releases in between. Dependabot does not update
+# these images: it would wait two weeks, and it keeps the Alpine version.
+#
+# It needs the repository setting "Allow GitHub Actions to create and approve pull requests".
+on:
+  schedule:
+    - cron: '0 6 * * 3'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-base-images
+  cancel-in-progress: false
+
+env:
+  STATUS: Container image test
+
+jobs:
+  update:
+    name: Check for newer base images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    outputs:
+      sha: ${{ steps.pr.outputs.sha }}
+      pr: ${{ steps.pr.outputs.pr }}
+
+    steps:
+      - name: Check out development
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: development
+
+      - name: Move the Containerfile to the newest base images
+        id: images
+        run: |
+          set -euo pipefail
+          file=packaging/container/Containerfile
+          registry=https://mcr.microsoft.com/v2/dotnet
+          get=(curl -fsSL --retry 3 --proto '=https' --tlsv1.2)
+
+          for image in sdk runtime; do
+            current=$(sed -nE "s#^FROM mcr\.microsoft\.com/dotnet/$image:([^ ]+).*#\1#p" "$file")
+            if [[ ! "$current" =~ ^([0-9]+\.[0-9]+)\.[0-9]+-alpine3\.[0-9]+@sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::unexpected $image base image '$current' in $file"
+              exit 1
+            fi
+            channel="${BASH_REMATCH[1]}"
+
+            # Newest patch first, then the newest Alpine it is published on.
+            tag=$("${get[@]}" "$registry/$image/tags/list" \
+              | jq -r '.tags[]' \
+              | sed -nE "s/^${channel//./\\.}\.([0-9]+)-alpine3\.([0-9]+)$/\1 \2 &/p" \
+              | sort -k1,1n -k2,2n | tail -n 1 | cut -d' ' -f3)
+            if [ -z "$tag" ]; then
+              echo "::error::the registry lists no $image:$channel image on Alpine"
+              exit 1
+            fi
+
+            # The digest of the index, which covers both architectures.
+            digest=$("${get[@]}" --head \
+                -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+                "$registry/$image/manifests/$tag" \
+              | tr -d '\r' | sed -nE 's/^docker-content-digest: (sha256:[0-9a-f]{64})$/\1/Ip')
+            if [ -z "$digest" ]; then
+              echo "::error::the registry gives no digest for $image:$tag"
+              exit 1
+            fi
+
+            sed -i -E "s#^(FROM mcr\.microsoft\.com/dotnet/$image:)[^ ]+#\1$tag@$digest#" "$file"
+            echo "$image: $current, newest available: $tag@$digest"
+            {
+              echo "$image-from=$current"
+              echo "$image-to=$tag@$digest"
+            } >> "$GITHUB_OUTPUT"
+          done
+
+          if git diff --quiet -- "$file"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create the pull request
+        id: pr
+        if: steps.images.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SDK_FROM: ${{ steps.images.outputs.sdk-from }}
+          SDK_TO: ${{ steps.images.outputs.sdk-to }}
+          RUNTIME_FROM: ${{ steps.images.outputs.runtime-from }}
+          RUNTIME_TO: ${{ steps.images.outputs.runtime-to }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          prefix="container-base-images/"
+          tag="${RUNTIME_TO%@*}"
+          # The images the branch proposes, so that a rebuild of the same version gets a branch of its own.
+          branch="$prefix$tag-$(echo "$SDK_TO $RUNTIME_TO" | sha256sum | cut -c1-8)"
+
+          # A pull request for these images, open or closed, means they have been proposed before.
+          existing=$(gh pr list --head "$branch" --state all --json isCrossRepository \
+            --jq 'map(select(.isCrossRepository | not)) | length')
+          if [ "$existing" != "0" ]; then
+            echo "A pull request for these base images has already been opened"
+            exit 0
+          fi
+
+          version="${tag%%-*}"
+          channel="${version%.*}"
+          if [ "$tag" = "${RUNTIME_FROM%@*}" ]; then
+            title="[Update] the container base images, rebuilt for .NET $version"
+            security="no new .NET runtime; the images were rebuilt or the SDK is newer"
+          else
+            title="[Update] the container base images to .NET $version"
+            # The release metadata can be published later than the image.
+            security=$(curl -fsSL --proto '=https' --tlsv1.2 "https://builds.dotnet.microsoft.com/dotnet/release-metadata/$channel/releases.json" \
+              | jq -r --arg v "$version" '.releases[] | select(."release-version" == $v) | .security' || true)
+            security=${security:-unknown}
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+
+          # A branch without a pull request is left over from an earlier run that failed after the push;
+          # its pull request is opened now.
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            echo "Branch $branch exists without a pull request, opening one for it"
+            git fetch origin "$branch"
+            git checkout --force -b "$branch" FETCH_HEAD
+          else
+            git checkout -b "$branch"
+            git commit -am "$title"
+            git push origin "$branch"
+          fi
+
+          body=$(cat <<EOF
+          Updates the base images of the container image, in \`packaging/container/Containerfile\`:
+
+          | Image | From | To |
+          |---|---|---|
+          | \`dotnet/sdk\` (builds hypha) | \`$SDK_FROM\` | \`$SDK_TO\` |
+          | \`dotnet/runtime\` (runs hypha) | \`$RUNTIME_FROM\` | \`$RUNTIME_TO\` |
+
+          - .NET runtime: $version ([release notes](https://github.com/dotnet/core/blob/main/release-notes/$channel/$version/$version.md))
+          - Security release: $security
+
+          The image is built from this branch and tested on x64 and arm64; the result is the \`$STATUS\` status and a comment below. GitHub starts no other checks on a pull request opened by a workflow; close and reopen it to run them.
+
+          A published image never changes: after merging, release a new tools version, whose image gets the update.
+
+          Opened by [this run]($RUN_URL) of the Container base images workflow.
+          EOF
+          )
+
+          url=$(gh pr create --base development --head "$branch" --title "$title" --body "$body" --label dependencies)
+          pr="${url##*/}"
+
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+
+          # An earlier proposal that is still open is out of date now. Failing to close it is no reason to
+          # leave the new one untested.
+          gh pr list --state open --limit 100 --json number,headRefName,isCrossRepository \
+            --jq ".[] | select((.isCrossRepository | not) and (.headRefName | startswith(\"$prefix\")) and .number != $pr) | .number" \
+            | while read -r old; do
+                gh pr close "$old" --delete-branch --comment "Superseded by #$pr."
+              done || echo "::warning::an earlier pull request could not be closed"
+
+      - name: Mark the test as pending on the pull request
+        if: steps.pr.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.pr.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context="$STATUS" \
+            -f description="Building and testing the image on x64 and arm64" -f target_url="$RUN_URL"
+
+  # A pull request opened with the GITHUB_TOKEN starts no pull_request workflows, so the image is tested
+  # from here and the result reported on the pull request below.
+  test:
+    name: Build and test
+    needs: update
+    if: needs.update.outputs.sha != ''
+    uses: ./.github/workflows/container-image-test.yml
+    with:
+      ref: ${{ needs.update.outputs.sha }}
+
+  report:
+    name: Report on the pull request
+    needs: [update, test]
+    if: always() && needs.update.outputs.sha != ''
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+      pull-requests: write
+
+    steps:
+      - name: Set the status and comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.test.result }}
+          SHA: ${{ needs.update.outputs.sha }}
+          PR: ${{ needs.update.outputs.pr }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$RESULT" = "success" ]; then
+            state=success
+            message="The image built from this branch passed its test on x64 and arm64."
+          else
+            state=failure
+            message="The image built from this branch did not pass its test (result: $RESULT)."
+          fi
+
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$state" -f context="$STATUS" \
+            -f description="Image test: $RESULT" -f target_url="$RUN_URL"
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$message See the [workflow run]($RUN_URL)."

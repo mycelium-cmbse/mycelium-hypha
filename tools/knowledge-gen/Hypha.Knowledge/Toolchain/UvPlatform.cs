@@ -28,6 +28,10 @@ namespace Hypha.Knowledge.Toolchain
             "win-arm64" => "aarch64-pc-windows-msvc",
             "linux-x64" => "x86_64-unknown-linux-gnu",
             "linux-arm64" => "aarch64-unknown-linux-gnu",
+
+            // Alpine, which the container image runs on: .NET names the C library it was built for.
+            "linux-musl-x64" => "x86_64-unknown-linux-musl",
+            "linux-musl-arm64" => "aarch64-unknown-linux-musl",
             "osx-x64" => "x86_64-apple-darwin",
             "osx-arm64" => "aarch64-apple-darwin",
             _ => null,

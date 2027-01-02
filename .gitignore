@@ -14,6 +14,7 @@
 # Code extension's), taken in the repository root while releases change.
 /.release-operation.lock
 /.release-operation.lock.recovery
+/.release-operation.lock.guard
 
 # Belt and braces: no OMG PDF may be committed from anywhere in the tree, even
 # somewhere the per-tag rule above would not otherwise reach.

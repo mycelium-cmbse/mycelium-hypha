@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/mycelium-logo-ws-colrev-rgb.svg">
+    <img alt="Mycelium: Collaborative MBSE" src="docs/images/mycelium-logo-ws-col-rgb.svg" width="480">
+  </picture>
+</p>
+
 # mycelium-hypha
 
 Hypha is the AI agent of the Mycelium ecosystem, a connecting filament between engineers and the SysML v2 specification. It is packaged as a Claude Code plugin with skills and an MCP server for KerML / SysML v2 metamodel lookup, standard model library lookup, Systems Modeling API lookup, normative spec citation, and SysML v2 textual-notation validation; as a VS Code extension for GitHub Copilot; and as the `hypha` command-line tool both are built on.
@@ -8,11 +15,10 @@ mycelium-hypha ships three things, each with a version and a release of its own.
 
 ### The tools: the `hypha` program
 
-`hypha` is where everything that knows about SysML v2 and KerML lives. It fetches the OMG sources of a release from GitHub, generates the knowledge from them (the metamodel, the grammar, the
-standard model library, the specification text and the cross-references) into the `HYPHA_HOME` folder, and answers from it. Its verbs (`hypha query`, `hypha lookup`, `hypha list`, ...) answer on the command line; `hypha serve` runs it as an MCP server, whose tools an AI client calls.
+`hypha` is where everything that knows about SysML v2 and KerML lives. It fetches the OMG sources of a release from GitHub, generates the knowledge from them (the metamodel, the grammar, the standard model library, the specification text and the cross-references) into the `HYPHA_HOME` folder, and answers from it. Its verbs (`hypha query`, `hypha lookup`, `hypha list`, ...) answer on the command line; `hypha serve` runs it as an MCP server, whose tools an AI client calls.
 
 - Code: [`tools/`](tools/README.md): the CLI (`hypha-cli`), the MCP server (`hypha-mcp`) and the generation (`knowledge-gen`, `metamodel-gen`, `spec-extract`).
-- Released as a `tools-vX.Y.Z` tag: a `dotnet tool` on [NuGet](https://www.nuget.org/packages/Hypha.Tools), and a self-contained executable per platform attached to the GitHub release.
+- Released as a `tools-vX.Y.Z` tag: a `dotnet tool` on [NuGet](https://www.nuget.org/packages/Hypha.Tools), a self-contained executable per platform attached to the GitHub release, and a [container image](docs/container.md).
 - Used directly by developers, scripts and CI; everyone else gets it through the plugin or the extension.
 
 ### The plugin: what an AI client installs
@@ -23,14 +29,11 @@ The plugin holds almost no logic of its own:
 - `bin/hypha-launch`: a small native launcher, committed per platform.
 - The manifests every kind of client reads, all rendered from `manifest.source.json`: `.claude-plugin/` (Claude Code), `plugin.json` and `mcp.json` (Agent Plugins: Copilot, Cursor, Codex), `gemini-extension.json` (Gemini CLI) and `packaging/mcpb/` (the Claude Desktop bundle).
 
-When a client starts it, the launcher reads the tools version `bin/hypha-launch.json` names, downloads that `hypha` from its `tools-v` release once, checks it against the SHA-256 `bin/hypha-launch.json` pins for it,
-keeps it in `HYPHA_HOME` and hands the client over to `hypha serve`. The plugin is the tools, delivered and started for you. It is released as a `vX.Y.Z` tag, through the marketplace in
-`.claude-plugin/marketplace.json`, with the `.mcpb` bundle attached to its GitHub release.
+When a client starts it, the launcher reads the tools version `bin/hypha-launch.json` names, downloads that `hypha` from its `tools-v` release once, checks it against the SHA-256 `bin/hypha-launch.json` pins for it, keeps it in `HYPHA_HOME` and hands the client over to `hypha serve`. The plugin is the tools, delivered and started for you. It is released as a `vX.Y.Z` tag, through the marketplace in `.claude-plugin/marketplace.json`, with the `.mcpb` bundle attached to its GitHub release.
 
 ### The VS Code extension: the same server for GitHub Copilot
 
-The extension ([`extensions/vscode/`](extensions/vscode/README.md)) registers `hypha serve` as an MCP server for Copilot, and has no tools, commands or storage of its own. Unlike the plugin it does not download `hypha`: each platform's VSIX bundles one, built from a `tools-v` tag. It is published to the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=mycelium-cmbse.mycelium-hypha) and to [Open VSX](https://open-vsx.org/extension/mycelium-cmbse/mycelium-hypha), for Windows x64 and Linux x64/arm64; see its
-[development guide](extensions/vscode/DEVELOPMENT.md).
+The extension ([`extensions/vscode/`](extensions/vscode/README.md)) registers `hypha serve` as an MCP server for Copilot, and has no tools, commands or storage of its own. Unlike the plugin it does not download `hypha`: each platform's VSIX bundles one, built from a `tools-v` tag. It is published to the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=mycelium-cmbse.mycelium-hypha) and to [Open VSX](https://open-vsx.org/extension/mycelium-cmbse/mycelium-hypha), for Windows x64 and Linux x64/arm64; see its [development guide](extensions/vscode/DEVELOPMENT.md).
 
 ### How they fit together
 
@@ -47,8 +50,7 @@ The extension ([`extensions/vscode/`](extensions/vscode/README.md)) registers `h
 ```
 
 - **The tools are released first.** A plugin or an extension that names a tools version cannot start before that version is published; [`RELEASING.md`](RELEASING.md) gives the order.
-- **Their versions move on their own.** The tools take a major version when what they generate or read changes incompatibly; the plugin when what it gives a client is removed or changed; the
-  extension by its own rule (an odd minor is a Marketplace pre-release).
+- **Their versions move on their own.** The tools take a major version when what they generate or read changes incompatibly; the plugin when what it gives a client is removed or changed; the extension by its own rule (an odd minor is a Marketplace pre-release).
 
 ```
 mycelium-hypha/
@@ -65,17 +67,19 @@ mycelium-hypha/
 
 ### VS Code GitHub Copilot
 
-Install **Hypha – SysML v2 and KerML** from the Extensions view, or from its [Marketplace page](https://marketplace.visualstudio.com/items?itemName=mycelium-cmbse.mycelium-hypha).
-It is published for Windows x64 and for Linux x64 and arm64, which also covers WSL and SSH remotes; on macOS, build a VSIX with the [development guide](extensions/vscode/DEVELOPMENT.md).
-It gives Copilot the hypha MCP server, and shares its release data with every other Hypha client on the machine. See its [user guide](extensions/vscode/README.md).
+Install **Hypha – SysML v2 and KerML** from the Extensions view, or from its [Marketplace page](https://marketplace.visualstudio.com/items?itemName=mycelium-cmbse.mycelium-hypha). It is published for Windows x64 and for Linux x64 and arm64, which also covers WSL and SSH remotes; on macOS, build a VSIX with the [development guide](extensions/vscode/DEVELOPMENT.md). It gives Copilot the hypha MCP server, and shares its release data with every other Hypha client on the machine. See its [user guide](extensions/vscode/README.md).
 
 ### Claude Desktop
 
-Download `hypha-<version>.mcpb` from the plugin's [release](https://github.com/mycelium-cmbse/mycelium-hypha/releases) and open it with Claude Desktop, which shows an installation dialog. The one bundle serves Windows, macOS and Linux. It holds the same launcher as the plugin, so it downloads `hypha` on its first start and shares its releases with every other Hypha client on the machine. Claude Desktop has no skills, so it works from the server's own instructions.
+Download `hypha-<version>.mcpb` from the plugin's [release](https://github.com/mycelium-cmbse/mycelium-hypha/releases) and open it with Claude Desktop, which shows an installation dialog. The one bundle serves Windows, macOS and Linux. It holds the same launcher as the plugin, so it downloads `hypha` on its first start and shares its releases with every other Hypha client on the machine. Claude Desktop has no skills, so it works from the server's own instructions. When Windows security blocks `hypha.exe`, its setting **Run mycelium-hypha in a container** starts the container image instead.
 
 ### Other MCP clients
 
-JetBrains Junie, Devin Desktop (formerly Windsurf), Zed and Cline start the server from a configuration file you write once, and read the skills from a folder you copy them to. See [Hypha in other MCP clients](docs/other-clients.md) for each one's snippet and skills folder.
+JetBrains Junie, Devin Desktop (formerly Windsurf), Zed and Cline start the server from a configuration file you write once, and read the skills from a folder you put them in. See [Hypha in other MCP clients](docs/other-clients.md) for each one's snippet and skills folder.
+
+### Container
+
+`hypha` is also a container image, `ghcr.io/mycelium-cmbse/mycelium-hypha`, which an MCP client can start directly with Podman or Docker. It offers the skills as well. It is published from the first tools release after 3.0.0. When Windows security blocks `hypha.exe` ("Access is denied"), the Claude plugin and the Claude Desktop bundle can start this image for you, with their setting **Run mycelium-hypha in a container**. See [Hypha in a container](docs/container.md).
 
 ### Command line
 
@@ -164,8 +168,7 @@ This repository's own code and content are licensed under **Apache-2.0**; see [L
 
 The knowledge base is built from third-party, separately-licensed inputs:
 
-- The generated knowledge (`knowledge/<tag>/metamodel/`, `knowledge/<tag>/textual-notation/`) is a derivative "special purpose specification … based upon" the OMG specifications, used for
-  informational purposes as permitted by the OMG specification license, and ships under this repository's Apache-2.0 license once generated. Nothing per-release is committed to this repository any more (see #106); it is fetched and generated on your own machine instead. The upstream OMG attributions and the OMG license text still apply, though, and are reproduced in [NOTICE](NOTICE).
+- The generated knowledge (`knowledge/<tag>/metamodel/`, `knowledge/<tag>/textual-notation/`) is a derivative "special purpose specification … based upon" the OMG specifications, used for informational purposes as permitted by the OMG specification license, and ships under this repository's Apache-2.0 license once generated. Nothing per-release is committed to this repository any more (see #106); it is fetched and generated on your own machine instead. The upstream OMG attributions and the OMG license text still apply, though, and are reproduced in [NOTICE](NOTICE).
 - **OMG specification PDFs are copyrighted and never committed**: the OMG license forbids posting the specifications on a network, so they stay git-ignored (`sources/<tag>/specs/`), and the spec-derived `knowledge/<tag>/spec/` is git-ignored too. Obtain the PDFs from OMG: [KerML 1.0](https://www.omg.org/spec/KerML/1.0) (`formal/26-03-01`), [SysML 2.0](https://www.omg.org/spec/SysML/2.0) (`formal/26-03-02`), [Systems Modeling API & Services 1.0](https://www.omg.org/spec/SystemsModelingAPI/1.0) (`formal/26-03-04`).
 - The **metamodel XMI** (`sources/<tag>/xmi/`) and the **textual-notation sources** (`sources/<tag>/textual/`), both git-ignored and fetched per release, come from the SysML v2 submission team's repositories under the **Eclipse Public License 2.0** (see [NOTICE](NOTICE) and [sources/README.md](sources/README.md)). The one exception is `sources/PrimitiveTypes.xmi` (the OMG UML primitives library, shared and tag-independent), which is committed.
 
@@ -179,6 +182,4 @@ See [CONTRIBUTING](.github/CONTRIBUTING.md). `dotnet test mycelium-hypha.slnx` a
 
 ## Code quality
 
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=mycelium-cmbse_mycelium-hypha&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=mycelium-cmbse_mycelium-hypha)
-[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=mycelium-cmbse_mycelium-hypha&metric=coverage)](https://sonarcloud.io/summary/new_code?id=mycelium-cmbse_mycelium-hypha)
-[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=mycelium-cmbse_mycelium-hypha&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=mycelium-cmbse_mycelium-hypha)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=mycelium-cmbse_mycelium-hypha&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=mycelium-cmbse_mycelium-hypha) [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=mycelium-cmbse_mycelium-hypha&metric=coverage)](https://sonarcloud.io/summary/new_code?id=mycelium-cmbse_mycelium-hypha) [![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=mycelium-cmbse_mycelium-hypha&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=mycelium-cmbse_mycelium-hypha)

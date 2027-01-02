@@ -22,9 +22,13 @@ namespace Hypha.Launcher
     /// The SHA-256 of each <c>hypha-&lt;version&gt;-&lt;rid&gt;.zip</c> of that release, as hexadecimal, by runtime
     /// identifier such as <c>win-x64</c>; <c>null</c> when the manifest pins none.
     /// </param>
+    /// <param name="Image">
+    /// The container image of that release, named by its digest; <c>null</c> when the release has none.
+    /// </param>
     public sealed record LaunchManifest(
         [property: JsonPropertyName("hyphaVersion")] string? HyphaVersion,
-        [property: JsonPropertyName("sha256")] Dictionary<string, string>? Sha256 = null)
+        [property: JsonPropertyName("sha256")] Dictionary<string, string>? Sha256 = null,
+        [property: JsonPropertyName("image")] string? Image = null)
     {
         /// <summary>The manifest's file name.</summary>
         public const string FileName = "hypha-launch.json";

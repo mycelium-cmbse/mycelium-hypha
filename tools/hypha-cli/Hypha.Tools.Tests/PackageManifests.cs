@@ -39,6 +39,8 @@ namespace Hypha.Tools.Tests
 
         public const string AgentPluginServersSchema = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json";
 
+        private const string ContainerSetting = "container";
+
         private static readonly JsonSerializerOptions Format = new()
         {
             WriteIndented = true,
@@ -71,16 +73,19 @@ namespace Hypha.Tools.Tests
                     ["keywords"] = Copy(source, "keywords"),
                     ["mcpServers"] = new JsonObject
                     {
-                        [serverName] = new JsonObject { ["command"] = "${CLAUDE_PLUGIN_ROOT}/" + command },
+                        [serverName] = new JsonObject { ["command"] = "${CLAUDE_PLUGIN_ROOT}/" + command, ["env"] = ContainerEnvironment() },
                     },
+                    ["userConfig"] = new JsonObject { [ContainerSetting] = Copy(source, "containerSetting") },
                 }),
 
                 // The hypha the launcher downloads and starts: the tools' version line, not the package's, and
-                // the SHA-256 of each of its archives, which the launcher checks the download against.
+                // the SHA-256 of each of its archives, which the launcher checks the download against, and its
+                // container image, by digest. The image is null for a release that has none.
                 [Launcher] = Text(new JsonObject
                 {
                     ["hyphaVersion"] = Copy(source, "hyphaVersion"),
                     ["sha256"] = Copy(source, "hyphaSha256"),
+                    ["image"] = source["hyphaImage"]?.DeepClone(),
                 }),
 
                 // Agent Plugins 1.0: a closed schema, so no displayName, and the servers in a file of their own.
@@ -131,13 +136,15 @@ namespace Hypha.Tools.Tests
                         {
                             ["command"] = "${__dirname}/" + BundledCommand(command),
                             ["args"] = new JsonArray(),
-                            ["env"] = new JsonObject(),
+                            ["env"] = ContainerEnvironment(),
                             ["platform_overrides"] = new JsonObject
                             {
                                 ["win32"] = new JsonObject { ["command"] = "${__dirname}/" + BundledCommand(command) + ".exe" },
                             },
                         },
                     },
+
+                    ["user_config"] = new JsonObject { [ContainerSetting] = Copy(source, "containerSetting") },
 
                     // The tools are the server's to list; a copy here would drift from it.
                     ["tools_generated"] = true,
@@ -195,6 +202,9 @@ namespace Hypha.Tools.Tests
         // Two-space indent, non-ASCII as written, LF endings and one closing newline, whatever the platform.
         private static string Text(JsonNode node) =>
             node.ToJsonString(Format).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+
+        // Both clients fill in ${user_config.<name>} from the setting the manifest declares.
+        private static JsonObject ContainerEnvironment() => new() { ["HYPHA_CONTAINER"] = $"${{user_config.{ContainerSetting}}}" };
 
         private static JsonNode Copy(JsonObject source, string property) =>
             source[property]?.DeepClone() ?? throw new InvalidOperationException($"{Source} has no '{property}'.");

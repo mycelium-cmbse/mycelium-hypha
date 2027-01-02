@@ -85,3 +85,6 @@ updates:
     groups:
       spec-extract:
         update-types: [minor, patch]
+
+  # Not here: the base images of the container image. container-base-images.yml updates them the day
+  # after a .NET security release, without the cooldown, and moves the Alpine version too.

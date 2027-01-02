@@ -16,6 +16,8 @@ namespace Hypha.Knowledge.Releases
     /// exclusively and holding <c>{"pid": …, "token": …}</c>. A lock whose owner process is gone is
     /// stale and is recovered, under the exclusively created <c>.release-operation.lock.recovery</c>;
     /// a lock that cannot be read, or an existing recovery file, is never removed automatically. The
+    /// owner also holds <c>.release-operation.lock.guard</c> open, which tells a running owner from one
+    /// that is gone when process ids do not, as between two containers that share a volume. The
     /// Hypha VS Code extension up to 0.1 took the same lock from TypeScript, on its own storage folder,
     /// and this protocol is the one it used; since it hands Copilot the MCP server it takes none.
     /// </para>

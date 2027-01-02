@@ -5,6 +5,7 @@
 Run from the repository root: ``pytest .github/scripts``.
 """
 
+import hashlib
 import io
 import json
 import urllib.error
@@ -14,6 +15,8 @@ import pytest
 
 WINDOWS, LINUX = 'a' * 64, 'b' * 64
 PINNED = {'win-x64': WINDOWS, 'linux-x64': LINUX}
+INDEX = b'{"manifests": []}'
+IMAGE = f'ghcr.io/mycelium-cmbse/mycelium-hypha@sha256:{hashlib.sha256(INDEX).hexdigest()}'
 
 
 def asset(name, digest):
@@ -30,16 +33,22 @@ def release(*extra):
 
 @pytest.fixture
 def check(tmp_path, monkeypatch):
-    """Runs the check over a manifest and what GitHub answers, and keeps the request it made."""
+    """Runs the check over a manifest and what GitHub and the registry answer, and keeps the requests it made."""
     requests = []
 
-    def run(pinned, answer):
+    def run(pinned, answer, image=None, registry=INDEX):
         (tmp_path / 'bin').mkdir()
         (tmp_path / 'bin' / 'hypha-launch.json').write_text(
-            json.dumps({'hyphaVersion': '2.1.0', 'sha256': pinned}), encoding='utf-8')
+            json.dumps({'hyphaVersion': '2.1.0', 'sha256': pinned, 'image': image}), encoding='utf-8')
 
         def urlopen(request, timeout):
             requests.append(request)
+            if '/token?' in request.full_url:
+                return io.BytesIO(b'{"token": "anonymous"}')
+            if '/manifests/' in request.full_url:
+                if isinstance(registry, Exception):
+                    raise registry
+                return io.BytesIO(registry)
             if isinstance(answer, Exception):
                 raise answer
             return io.BytesIO(json.dumps(answer).encode())
@@ -104,3 +113,35 @@ def test_refuses_a_version_that_is_not_published(check, capsys):
 
     assert check(PINNED, missing) == 1
     assert 'tools-v2.1.0 could not be read' in capsys.readouterr().out
+
+
+def test_asks_the_registry_nothing_when_no_image_is_pinned(check):
+    assert check(PINNED, release()) == 0
+    assert len(check.requests) == 1
+
+
+def test_accepts_the_image_the_registry_has_for_the_version(check, capsys, monkeypatch):
+    monkeypatch.setenv('GITHUB_TOKEN', 'secret')
+
+    assert check(PINNED, release(), IMAGE) == 0
+    assert 'pins the container image of 2.1.0' in capsys.readouterr().out
+    assert check.requests[-1].full_url == 'https://ghcr.io/v2/mycelium-cmbse/mycelium-hypha/manifests/2.1.0'
+    assert check.requests[1].get_header('Authorization') is None
+    assert check.requests[2].get_header('Authorization') == 'Bearer anonymous'
+
+
+def test_refuses_an_image_the_registry_does_not_have_for_the_version(check, capsys):
+    other = f'ghcr.io/mycelium-cmbse/mycelium-hypha@sha256:{"c" * 64}'
+
+    assert check(PINNED, release(), other) == 1
+
+    output = capsys.readouterr().out
+    assert '::error::bin/hypha-launch.json pins another image than 2.1.0 has' in output
+    assert IMAGE in output
+
+
+def test_refuses_an_image_that_is_not_published(check, capsys):
+    missing = urllib.error.HTTPError('https://example.test', 404, 'Not Found', None, None)
+
+    assert check(PINNED, release(), IMAGE, missing) == 1
+    assert 'The container image of 2.1.0 could not be read' in capsys.readouterr().out
