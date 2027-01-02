@@ -45,8 +45,13 @@ const files = listing.stdout.trim().split(/\r?\n/);
 const required = [
   "out/extension.js", "out/cli.js", "out/cli/target.json",
   `out/cli/${target.startsWith("win32-") ? "hypha.exe" : "hypha"}`,
+  // hypha reads its templates from beside the executable, and cannot generate the metamodel without.
+  "out/cli/Templates/metaclass.hbs",
   "LICENSE", "NOTICE", "icon.png", "CHANGELOG.md"
 ];
+if (process.env.HYPHA_CLI_VERSION) {
+  required.push("out/cli/THIRD-PARTY-NOTICES.txt", "out/cli/_manifest/spdx_2.2/manifest.spdx.json");
+}
 for (const file of required) {
   if (!files.includes(file)) {
     throw new Error(`Required VSIX input is missing: ${file}`);
@@ -54,7 +59,7 @@ for (const file of required) {
 }
 for (const file of files) {
   // hypha carries the specification extractor and the UML primitives itself, so no copy ships here.
-  if (/^(?:node_modules|host-tests|knowledge|sources|out\/resources)\//.test(file) ||
+  if (/^(?:\.claude|node_modules|host-tests|knowledge|sources|out\/resources)\//.test(file) ||
       /(?:\.pdf|\.pyc|\.test\.js)$/.test(file) || file.includes("__pycache__/")) {
     throw new Error(`Forbidden VSIX input: ${file}`);
   }

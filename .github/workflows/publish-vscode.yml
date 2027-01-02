@@ -5,8 +5,9 @@ name: Publish VS Code extension
 # this repository, this file (`publish-vscode.yml`) and the `vscode-marketplace` environment, so
 # renaming any of them requires updating the policy too.
 #
-# Each target's VSIX bundles a self-contained hypha CLI built from this checkout. The run refuses
-# to publish unless that CLI is the exact code of the hypha tools release it is labelled with.
+# Each target's VSIX bundles the hypha executable of a published tools release, from the archive the
+# release has for that platform. Nothing of hypha is built here: the run stops when the release, an
+# archive or the archive's build provenance is missing.
 #
 # A published version is tagged `code-v<version>` on the commit it was built from. A later run for the
 # same version, to add a target or the other registry, has to be of that commit: start it on the tag.
@@ -15,13 +16,13 @@ on:
   workflow_dispatch:
     inputs:
       cli-version:
-        description: 'hypha tools release the bundled CLI is built from (e.g. 1.5.0); tools/ must match its tools-v tag'
+        description: 'The published hypha tools release to bundle, without the tools-v of its tag (e.g. 3.0.0)'
         required: true
         type: string
       targets:
         description: 'Space-separated VSIX targets'
         required: true
-        default: 'win32-x64 linux-x64 linux-arm64'
+        default: 'win32-x64 win32-arm64 linux-x64 linux-arm64'
         type: string
       pre-release:
         description: 'Publish as a pre-release'
@@ -119,33 +120,11 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Check the CLI matches its tools release
-        # Compares what the bundled CLI is built from: tools/ without the test projects and the
-        # spec-extract tests, which are never bundled, so a change to a test after the tools release
-        # does not hold back the extension.
-        run: |
-          set -euo pipefail
-          tag="tools-v${HYPHA_CLI_VERSION}"
-          if ! git rev-parse --verify --quiet "refs/tags/${tag}" > /dev/null; then
-            echo "Tag ${tag} does not exist." >&2
-            exit 1
-          fi
-          shipped=(tools/ ':(exclude,glob)tools/**/*.Tests/**' ':(exclude)tools/spec-extract/tests' sources/PrimitiveTypes.xmi)
-          if ! git diff --quiet "${tag}" HEAD -- "${shipped[@]}"; then
-            echo "tools/ differs from ${tag}; the bundled CLI would not be hypha tools ${HYPHA_CLI_VERSION}:" >&2
-            git diff --stat "${tag}" HEAD -- "${shipped[@]}" >&2
-            exit 1
-          fi
-
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: extensions/vscode/package-lock.json
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
-        with:
-          dotnet-version: '10.0.x'
 
       - name: Install extension dependencies
         # No dependency's install scripts run in the job that can publish; packaging needs none.
@@ -157,7 +136,10 @@ jobs:
         run: npm test
 
       - name: Package each target
+        # Downloads the release's archive for each target and verifies its build provenance.
         working-directory: extensions/vscode
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           for target in $TARGETS; do
@@ -167,10 +149,7 @@ jobs:
       - name: Attest the build provenance of each VSIX
         # Before anything is published, so a package without provenance is never published. `gh
         # attestation verify <file> --repo mycelium-cmbse/mycelium-hypha` then ties a VSIX to this run
-        # and commit. The VSIX is the subject, not the bundled CLI's files: out/cli/hypha is only the
-        # .NET host, which loads the hypha assemblies and the runtime beside it, so its own
-        # attestation would prove nothing about them, and attesting each of the some 260 files would
-        # pass the action's 1,024 subjects at a few targets.
+        # and commit. The bundled hypha has the provenance of the tools release's archive it came from.
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
         with:
           subject-path: extensions/vscode/hypha-*.vsix

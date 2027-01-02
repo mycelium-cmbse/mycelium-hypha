@@ -117,9 +117,7 @@ them privileged by being committed. `hypha use --tag
 <tag>` switches which installed release every skill answers from; `hypha remove --tag <tag>` drops one
 no longer wanted (refusing on the current default or the last release without `--force`).
 
-One gap is permanent, by design, rather than a bug to fix: the plugin's launcher only runs on the
-five RIDs `.github/workflows/release.yml` publishes (`win-x64`, `linux-x64`, `linux-arm64`, `osx-x64`,
-`osx-arm64`).
+One gap is permanent, by design, rather than a bug to fix: the plugin's launcher only runs on five of the RIDs `.github/workflows/release.yml` publishes (`win-x64`, `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`). On Windows on Arm the x64 launcher and `hypha` run through emulation; the `win-arm64` archive is for the VS Code extension.
 
 ## Licensing
 

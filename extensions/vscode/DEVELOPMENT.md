@@ -11,8 +11,8 @@ through the server's tools, as in every other client (`tools/hypha-cli/README.md
 
 ## Shared runtime and data
 
-Each platform-specific VSIX includes a self-contained Hypha CLI built from this checkout. End users
-do not need .NET, Python, a source checkout, a separate Agent Plugin, or a CLI on `PATH`.
+Each platform-specific VSIX includes a self-contained Hypha CLI: in a published one the executable of
+a hypha tools release, in any other one built from this checkout. End users do not need .NET, Python, a source checkout, a separate Agent Plugin, or a CLI on `PATH`.
 Supported targets are Windows x64/arm64, Linux x64/arm64 and macOS x64/arm64; web hosts are
 unsupported.
 The extension runs on the workspace extension host, including WSL/SSH, in trusted, non-virtual
@@ -51,17 +51,15 @@ npm run package -- linux-x64 --pre-release   # the same, marked as a Marketplace
 
 Other package targets are `linux-arm64`, `win32-x64`, `win32-arm64`, `darwin-x64` and `darwin-arm64`.
 Set `DOTNET` to an absolute SDK executable if `dotnet` is not on `PATH`.
-Set `HYPHA_CLI_VERSION` to the hypha tools release a VSIX is built from (for example `2.0.0`) when
-it is meant for publication; the bundled CLI then reports that version (`hypha --version` prints
-it with the source commit, e.g. `2.0.0+f4c0548…`). Without it the CLI is marked as a development
-build, `0.0.0-dev`.
-The package command builds the CLI and the extension.
+The package command builds the CLI from this checkout, marked as a development build (`0.0.0-dev`), and the extension. Set `HYPHA_CLI_VERSION` to a published hypha tools release (for example `3.0.0`) to bundle that release's executable instead, as the publish workflow does. That needs the GitHub CLI, signed in, and on Linux `unzip`, but not the .NET SDK.
+
 The repository CI runs `npm test`, packages the extension and smoke-tests the installed VSIX on
 every target, each on a runner of its own platform: Linux x64, Windows x64, Windows on Arm
 (`windows-11-arm`), and macOS on Apple silicon (`macos-latest`) and on Intel (`macos-15-intel`).
 Every target but Linux is tested against VS Code stable and against 1.101.0, the oldest supported
 release; on Windows those are also the two archive layouts `scripts/test-host.mjs` has to find VS
 Code's `cli.js` in. Linux arm64 is packaged by the publish workflow only.
+These test the CLI of the checkout, which is many files; the single file a tools release has is tested by the *Release* workflow. CI also packages Linux x64 with the release the plugin names, as the publish workflow would, checks that the executable is the released one, runs the smoke test on that package too, and starts the single file for Windows on Arm.
 Development-only packaging dependencies currently have six moderate npm audit advisories, all in
 the dependency tree of `@vscode/vsce` (also through `ovsx`); `npm audit --omit=dev` is clean and no Node dependencies ship
 in the VSIX.
@@ -79,13 +77,8 @@ It uses Marketplace **Trusted Publishing**: GitHub Actions proves its identity t
   policy is updated.
 - The `vscode-marketplace` GitHub environment is where approval is enforced: give it required
   reviewers, so a run waits for a maintainer before anything is published.
-- The run takes the hypha tools version the bundled CLI is labelled with (`cli-version`), the
-  targets (default `win32-x64 linux-x64 linux-arm64`), whether to publish a pre-release (default
-  yes), and where to: the Marketplace (default yes), Open VSX (default no), or both, from the same
-  VSIXs. Publish a new version for every supported target: users of a target left out stay on the
-  previous version. It refuses to publish when `tools/` or `sources/PrimitiveTypes.xmi` differs from
-  the `tools-v<cli-version>` tag, so the bundled CLI is always exactly that release. The test projects
-  and the spec-extract tests are left out of the comparison, since none of them is bundled.
+- The run takes the published hypha tools release to bundle (`cli-version`), the targets (default `win32-x64 win32-arm64 linux-x64 linux-arm64`), whether to publish a pre-release (default yes), and where to: the Marketplace (default yes), Open VSX (default no), or both, from the same VSIXs. Publish a new version for every supported target: users of a target left out stay on the previous version.
+- It bundles the executable of that release, not one built from the commit: it downloads `hypha-<cli-version>-<platform>.zip` from the `tools-v<cli-version>` release, verifies its build provenance and unpacks it into `out/cli/`. It stops when the release, an archive or its provenance is missing. So the extension has the same executable as the plugin's launcher downloads (except on Windows on Arm, where the launcher runs the x64 one), and a change in `tools/` after that release does not reach it. Package a Linux or macOS target with a release on Linux or macOS: unpacking on Windows loses the execute permission, so the packaging refuses it there. Tools 3.0.0 and earlier have no archive for Windows on Arm, so that target needs a later release.
 - **Open VSX** (open-vsx.org) is where VSCodium, Cursor and other VS Code-compatible editors install
   from. The run publishes there with `ovsx publish --trusted-publishing`, Open VSX's Trusted
   Publishing, so no Open VSX token is stored either. The namespace `mycelium-cmbse` is verified,
