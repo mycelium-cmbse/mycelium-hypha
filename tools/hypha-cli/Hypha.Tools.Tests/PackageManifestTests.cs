@@ -199,6 +199,51 @@ namespace Hypha.Tools.Tests
         }
 
         [Test]
+        public void The_extension_is_published_with_the_executable_of_a_tools_release_for_every_target()
+        {
+            var workflow = Read(".github/workflows/publish-vscode.yml");
+            var script = Read("extensions/vscode/scripts/build-cli.mjs");
+            var released = Regex.Match(Read(".github/workflows/release.yml"), @"for RID in ([^;]+); do").Groups[1].Value.Split(' ');
+            var published = Regex.Match(workflow, @"^\s+((?:[a-z0-9]+-[a-z0-9]+\|?)+)\) ;;", RegexOptions.Multiline).Groups[1].Value.Split('|');
+            var rids = published.Select(target => Regex.Match(script, $@"""{target}"": ""([^""]+)""").Groups[1].Value).ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(rids, Has.Count.GreaterThan(2).And.SubsetOf(released), "a target without a released archive cannot be published");
+                Assert.That(workflow, Does.Not.Contain("dotnet"), "nothing of hypha is built for a published extension");
+                Assert.That(
+                    script.IndexOf("\"attestation\", \"verify\"", StringComparison.Ordinal),
+                    Is.Positive.And.LessThan(script.IndexOf("could not be unpacked", StringComparison.Ordinal)),
+                    "the provenance is verified before anything is unpacked");
+            });
+        }
+
+        [Test]
+        public void The_publish_workflow_hands_the_tools_release_to_the_packaging()
+        {
+            // Without the version the packaging builds a development hypha of the checkout, and says nothing.
+            var workflow = Read(".github/workflows/publish-vscode.yml").ReplaceLineEndings("\n");
+            var packaging = workflow.Split("\n      - ").Single(step => step.Contains("npm run package", StringComparison.Ordinal));
+            var version = workflow.IndexOf("echo \"HYPHA_CLI_VERSION=$CLI_VERSION_INPUT\" >> \"$GITHUB_ENV\"", StringComparison.Ordinal);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(version, Is.Positive.And.LessThan(workflow.IndexOf("npm run package", StringComparison.Ordinal)));
+                Assert.That(packaging, Does.Contain("GH_TOKEN: ${{ github.token }}"), "the release is downloaded and verified with gh");
+                Assert.That(packaging, Does.Not.Contain("HYPHA_CLI_VERSION"), "the step does not replace the version");
+            });
+        }
+
+        [Test]
+        public void The_extension_is_published_by_default_for_every_supported_platform()
+        {
+            // Users of a target that is left out stay on the previous version.
+            var targets = Regex.Match(Read(".github/workflows/publish-vscode.yml"), @"default: '((?:\w+-\w+ ?)+)'").Groups[1].Value.Split(' ');
+
+            Assert.That(targets, Is.EquivalentTo(new[] { "win32-x64", "win32-arm64", "linux-x64", "linux-arm64" }));
+        }
+
+        [Test]
         public void The_publish_workflow_tags_the_extension_version_once_it_is_published()
         {
             var workflow = Read(".github/workflows/publish-vscode.yml");
@@ -362,7 +407,13 @@ namespace Hypha.Tools.Tests
         public void The_launcher_pins_a_hash_for_every_platform_the_release_publishes()
         {
             var pinned = this.source["hyphaSha256"]!.AsObject().ToDictionary(entry => entry.Key, entry => entry.Value!.GetValue<string>());
-            var released = Regex.Match(Read(".github/workflows/release.yml"), @"for RID in ([a-z0-9 -]+); do").Groups[1].Value.Split(' ');
+            var released = Regex.Match(Read(".github/workflows/release.yml"), @"for RID in ([a-z0-9 -]+); do").Groups[1].Value.Split(' ').ToList();
+
+            // The first tools release after 3.0.0 is the first with an archive for Windows on Arm.
+            if (this.source["hyphaVersion"]!.GetValue<string>() == "3.0.0")
+            {
+                released.Remove("win-arm64");
+            }
 
             Assert.Multiple(() =>
             {
@@ -460,7 +511,9 @@ namespace Hypha.Tools.Tests
                 Assert.That(built, Is.EquivalentTo(script.Append("win-x64")), "the launcher workflow builds each platform");
                 Assert.That(placed, Is.EquivalentTo(script), "and places each POSIX one under bin/<rid>/");
                 Assert.That(released, Has.Count.EqualTo(2), "the publish loop and the archive loop");
-                Assert.That(released, Has.All.EquivalentTo(script.Append("win-x64")), "the release publishes a hypha for each");
+                
+                // The launcher for Windows is x64, also on Arm; the archive for Windows on Arm is for the VS Code extension.
+                Assert.That(released, Has.All.EquivalentTo(script.Append("win-x64").Append("win-arm64")), "the release publishes a hypha for each");
                 Assert.That(
                     script.Where(rid => !File.Exists(Absolute($"bin/{rid}/hypha-launch"))),
                     Is.Empty,

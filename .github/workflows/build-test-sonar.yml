@@ -22,6 +22,10 @@ jobs:
   vscode-extension:
     name: VS Code Extension
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Verifying the build provenance of a released hypha.
+      attestations: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -51,6 +55,45 @@ jobs:
       - name: Smoke-test installed VSIX
         working-directory: extensions/vscode
         run: xvfb-run -a npm run test:host
+
+      # As the publish workflow packages it, which is otherwise first tried when something is published.
+      # The packaging starts the executable, and VS Code has to be able to as well once it is installed.
+      - name: Package Linux x64 extension with a released hypha
+        working-directory: extensions/vscode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          HYPHA_CLI_VERSION="$(jq -er .hyphaVersion ../../manifest.source.json)"
+          export HYPHA_CLI_VERSION
+          npm run package -- linux-x64
+          unzip -Z hypha-linux-x64.vsix extension/out/cli/hypha | grep '^-rwx'
+
+          # The executable is the released one, byte for byte, and not one built here.
+          archive="hypha-${HYPHA_CLI_VERSION}-linux-x64.zip"
+          gh release download "tools-v${HYPHA_CLI_VERSION}" --pattern "$archive" --dir "$RUNNER_TEMP"
+          released="$(unzip -p "$RUNNER_TEMP/$archive" hypha | sha256sum)"
+          packaged="$(unzip -p hypha-linux-x64.vsix extension/out/cli/hypha | sha256sum)"
+          echo "released: $released"
+          echo "packaged: $packaged"
+          [ "$released" = "$packaged" ]
+
+      - name: Smoke-test installed VSIX with the released hypha
+        working-directory: extensions/vscode
+        run: xvfb-run -a npm run test:host
+
+      - name: Packaging stops for a release that does not exist
+        working-directory: extensions/vscode
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HYPHA_CLI_VERSION: 99.0.0
+        run: |
+          set -euo pipefail
+          if npm run build:cli -- linux-x64 > "$RUNNER_TEMP/missing.log" 2>&1; then
+            echo "::error::Packaging went on without the release."
+            exit 1
+          fi
+          grep 'tools-v99.0.0 has no hypha-99.0.0-linux-x64.zip' "$RUNNER_TEMP/missing.log"
 
   vscode-extension-windows:
     name: VS Code Extension (Windows)
@@ -93,8 +136,7 @@ jobs:
           VSCODE_TEST_VERSION: '1.101.0'
         run: npm run test:host
 
-  # The targets the extension builds for but is not yet published for: each runner packages its own
-  # platform's VSIX, with a hypha CLI built for it, and smoke-tests it in VS Code on that platform.
+  # The other targets the extension builds for: each runner packages its own platform's VSIX, with a hypha CLI built for it, and smoke-tests it in VS Code on that platform.
   vscode-extension-other-platforms:
     name: VS Code Extension (${{ matrix.target }})
     strategy:
@@ -139,6 +181,16 @@ jobs:
       - name: Package the extension
         working-directory: extensions/vscode
         run: npm run package -- ${{ matrix.target }}
+
+      # The Release workflow builds the archive for Windows on Arm on Linux, and cannot start it there.
+      - name: Build and start the released form of hypha for Windows on Arm
+        if: matrix.target == 'win32-arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish tools/hypha-cli/Hypha.Tools/Hypha.Tools.csproj -c Release -r win-arm64 --self-contained true \
+            -p:PublishSingleFile=true -p:Version=0.0.0-test -o "$RUNNER_TEMP/win-arm64"
+          "$RUNNER_TEMP/win-arm64/hypha.exe" --version | grep '^0\.0\.0-test'
 
       - name: Smoke-test installed VSIX on VS Code stable
         working-directory: extensions/vscode

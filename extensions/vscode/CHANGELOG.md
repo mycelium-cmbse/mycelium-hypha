@@ -9,6 +9,14 @@ odd minor number are Marketplace pre-releases; an even minor number marks a rele
 
 ## [Unreleased]
 
+### Added
+
+- **Windows on Arm** (`refs #376`): the extension is published for `win32-arm64` too.
+
+### Changed
+
+- **The extension bundles the `hypha` of a tools release itself** (`fixes #376`), and no longer one built again from the same code. It is the same file the Claude plugin downloads, so an organisation that allows programs by their hash approves one file for both. Windows on Arm is the exception: the plugin runs the x64 `hypha` there and the extension the arm64 one. It comes with its SBOM and its third-party notices.
+
 ## [1.6.0] - 2026-12-26
 
 It bundles `hypha` tools 3.0.0, for Windows x64 and for Linux x64 and arm64. Installed releases work as

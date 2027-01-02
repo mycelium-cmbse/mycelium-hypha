@@ -11,7 +11,7 @@ Ask GitHub Copilot about SysML v2 and KerML using knowledge from a specific OMG 
 - **Ask about the Systems Modeling API**: its types, operations and REST schemas.
 - **Manage releases by asking**: install a release, switch the default or remove one, from the chat.
 
-Hypha is published for Windows x64 and for Linux x64 and arm64 (including WSL and SSH remotes).
+Hypha is published for Windows and Linux, on x64 and arm64 (including WSL and SSH remotes).
 
 ## Get started
 
@@ -73,7 +73,7 @@ The extension contains the `hypha` executable, but no release knowledge, specifi
 
 The [security and deployment profile](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/docs/security-profile/README.md) describes, per version, how the server is started, what each tool reads, writes and downloads, the network destinations, the processes it starts and the package hashes, for administrators who need to approve it. To report a vulnerability, follow the [security policy](https://github.com/mycelium-cmbse/mycelium-hypha/security/policy).
 
-Each VSIX has a build provenance attestation that names the repository, workflow and commit that built it, and so covers everything in it, the bundled `hypha` CLI included. With the [GitHub CLI](https://cli.github.com/), check a downloaded VSIX with `gh attestation verify <file>.vsix --repo mycelium-cmbse/mycelium-hypha`.
+Each VSIX has a build provenance attestation that names the repository, workflow and commit that built it, and so covers everything in it, the bundled `hypha` CLI included. That CLI is the executable of a published `hypha` tools release, whose build provenance was verified before it was packed. With the [GitHub CLI](https://cli.github.com/), check a downloaded VSIX with `gh attestation verify <file>.vsix --repo mycelium-cmbse/mycelium-hypha`.
 
 ## Troubleshooting
 
@@ -89,6 +89,6 @@ Each VSIX has a build provenance attestation that names the repository, workflow
 
 - Hypha supports **SysML v2 and KerML**, not UML.
 - The tools give source-backed knowledge, not compiler validation of your models.
-- Hypha is published for Windows x64 and Linux x64/arm64. Windows arm64 and macOS x64/arm64 packages build but have not been validated yet, and are not published.
+- Hypha is published for Windows and Linux, on x64 and arm64. macOS x64/arm64 packages build but have not been validated yet, and are not published.
 
 For feedback and source code, visit the [Hypha repository](https://github.com/mycelium-cmbse/mycelium-hypha).

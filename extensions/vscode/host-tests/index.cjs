@@ -84,6 +84,7 @@ exports.run = async function () {
   const { initialize, tools, status } = await askServer(executable, home, process.env.HYPHA_TEST_CHECKOUT);
   assert.equal(initialize.result.serverInfo.name, "hypha");
   const names = tools.result.tools.map((tool) => tool.name);
+  // CI also runs this with the hypha release the plugin names, so the range has to hold that one too.
   assert.ok(names.length >= 17 && names.length < 20, `expected hypha's tools, got ${names.length}`);
   assert.ok(names.every((name) => name.startsWith("hypha_")));
   for (const name of ["hypha_release_status", "hypha_install_release", "hypha_metaclass", "hypha_lookup", "hypha_spec"]) {

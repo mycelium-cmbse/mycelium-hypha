@@ -1,4 +1,5 @@
 .vscode/**
+.claude/**
 .vscode-test/**
 scripts/**
 host-tests/**

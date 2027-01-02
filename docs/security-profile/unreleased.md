@@ -14,7 +14,7 @@ Each answer is marked:
 
 To report a vulnerability, see the [security policy](../../.github/SECURITY.md).
 
-**Profile for:** the next VS Code extension version, not yet published, and the hypha tools built from the same commit of `development`; section 11 covers the launcher the Claude plugin and the other clients start. **Verified (code)** marks in this draft refer to `development`; nothing here is **Verified (package)** until the release. Last reviewed 2027-01-01.
+**Profile for:** the next VS Code extension version, not yet published, and the hypha tools as they are on `development`, of which a published version bundles a release; section 11 covers the launcher the Claude plugin and the other clients start. **Verified (code)** marks in this draft refer to `development`; nothing here is **Verified (package)** until the release. Last reviewed 2027-01-01.
 
 **Tested environments:** the repository's CI installs each built VSIX into VS Code and starts its bundled server, on Windows and Linux runners. Remote SSH, WSL and dev containers are not tested. The behaviour this profile states for those setups comes from the code, not from a test.
 
@@ -31,8 +31,8 @@ To report a vulnerability, see the [security policy](../../.github/SECURITY.md).
 | Intended scope | One user's machine, or the remote host of one user's VS Code session. Not a shared or network service. |
 | Extension version | to be set at release |
 | Extension source | `development`; the commit is named at release |
-| Bundled CLI | the `hypha` tools built from the same commit; the version and tag are named at release |
-| Platforms | `win32-x64`, `linux-x64`, `linux-arm64` |
+| Bundled CLI | the executable of a published `hypha` tools release; the version and tag are named at release |
+| Platforms | `win32-x64`, `win32-arm64`, `linux-x64`, `linux-arm64` |
 
 The publish workflow tags the commit a version was published from `code-v<version>`; at release this table names the version, that commit and its tag, and which tools version every package's `out/cli/target.json` names.
 
@@ -40,7 +40,7 @@ The publish workflow tags the commit a version was published from `code-v<versio
 
 Added at release: the SHA-256 of each VSIX and of its bundled executable, per platform, taken from every registry the version is published to, after it is published. The next version is meant to be published by the repository's workflow to both the Visual Studio Marketplace and Open VSX, so that both registries hold the same build; the release records whether they do.
 
-The bundled executable is the .NET apphost; the rest of the program is the `.dll` files beside it in `out/cli/`, which those hashes do not cover.
+The bundled executable is a single file that holds hypha's code and the .NET runtime, so its hash covers those. The templates it writes the metamodel pages with are separate files, in `out/cli/Templates/`; the hash of the VSIX covers them, the hash of the executable does not. The executable is the one in the tools release's archive for that platform. The launcher of section 11 downloads the same archive, so both have the same hash, except on Windows on Arm: the launcher runs the x64 `hypha` there and the extension the arm64 one, which are two files with two hashes.
 
 ## 2. Launch and deployment definition
 
@@ -61,6 +61,7 @@ The bundled executable is the .NET apphost; the rest of the program is the `.dll
 | Setup | Package | Command | Data folder (`HYPHA_HOME` unset) |
 |---|---|---|---|
 | Windows, local | `win32-x64` | `%USERPROFILE%\.vscode\extensions\mycelium-cmbse.mycelium-hypha-<version>-win32-x64\out\cli\hypha.exe` | `%LOCALAPPDATA%\hypha` |
+| Windows on Arm, local | `win32-arm64` | as for Windows, with `win32-arm64` in the folder name | as for Windows |
 | Linux, local | `linux-x64` | `~/.vscode/extensions/mycelium-cmbse.mycelium-hypha-<version>-linux-x64/out/cli/hypha` | `~/.local/share/hypha` |
 | Remote SSH to a Linux x64 host | `linux-x64`, on the remote host | `~/.vscode-server/extensions/mycelium-cmbse.mycelium-hypha-<version>-linux-x64/out/cli/hypha`, on the remote host | `~/.local/share/hypha` on the remote host |
 | WSL | `linux-x64` (or `linux-arm64`), in the distribution | `~/.vscode-server/extensions/mycelium-cmbse.mycelium-hypha-<version>-linux-x64/out/cli/hypha`, in the distribution | `~/.local/share/hypha` in the distribution |
@@ -153,8 +154,8 @@ All requests are HTTPS `GET`s, made by `hypha_install_release` and `hypha_check_
 - **Distribution:** the Visual Studio Marketplace and Open VSX, both published by the repository's *Publish VS Code extension* workflow through each registry's Trusted Publishing, with no stored token. **Verified (code)** for the workflow; whether the release was published that way to both is recorded in section 1 at release.
 - **Updates:** through the editor's extension updates. hypha does not update itself.
 - **Signing:** **Not available.** Neither the packages nor the executable are signed by the publisher (no Authenticode or other code signature). The Marketplace's own signing of packages is the Marketplace's, and **Not verified** here.
-- **Build provenance:** each VSIX, each tools release archive and the `.nupkg` attached to the tools release, each launcher binary in `bin/` and the Claude Desktop bundle get a SLSA build provenance attestation from the workflow that builds them, signed through Sigstore. It names the repository, workflow, commit and run that built the file. Check one with `gh attestation verify <file> --repo mycelium-cmbse/mycelium-hypha`. The VSIX's attestation covers everything in it, the bundled CLI included; the CLI's own files are not attested one by one, since `out/cli/hypha` is only the .NET host that loads the assemblies beside it (see section 1). The `.nupkg` on nuget.org also carries nuget.org's repository signature, so it is not the attested file: check the one attached to the release. **Verified (code)** for the workflows; whether this version's files verify is recorded in section 1 at release.
-- **SBOM:** **Not available** for the extension: the VSIX carries no SBOM. The tools release archives and the `Hypha.Tools` .NET tool package carry an SPDX 2.2 SBOM under `_manifest/spdx_2.2/`, and the tools release attaches `hypha-tools-<version>.cdx.json`, a CycloneDX SBOM of `Hypha.Tools`' NuGet dependencies, attested for each archive and the `.nupkg`. The plugin release attaches `hypha-launch-<version>.cdx.json`, the launchers' CycloneDX SBOM, attested for the Claude Desktop bundle; the launchers reference no NuGet package, so it lists no component. Check an attestation with `gh attestation verify <file> --repo mycelium-cmbse/mycelium-hypha --predicate-type https://cyclonedx.org/bom`. The tools are built from the same project as the bundled CLI, but are not the bundled CLI, so their SBOM describes it only indirectly. **Verified (code)** for the workflows.
+- **Build provenance:** each VSIX, each tools release archive and the `.nupkg` attached to the tools release, each launcher binary in `bin/` and the Claude Desktop bundle get a SLSA build provenance attestation from the workflow that builds them, signed through Sigstore. It names the repository, workflow, commit and run that built the file. Check one with `gh attestation verify <file> --repo mycelium-cmbse/mycelium-hypha`. The VSIX's attestation covers everything in it, the bundled CLI included; the publish workflow takes the CLI from the tools release's archive, after verifying that archive's own attestation. The `.nupkg` on nuget.org also carries nuget.org's repository signature, so it is not the attested file: check the one attached to the release. **Verified (code)** for the workflows; whether this version's files verify is recorded in section 1 at release.
+- **SBOM:** the VSIX carries the SPDX 2.2 SBOM of the bundled CLI, from the tools release's archive, under `out/cli/_manifest/spdx_2.2/`. It has none of its own; the extension ships no npm package. The tools release archives and the `Hypha.Tools` .NET tool package carry an SPDX 2.2 SBOM under `_manifest/spdx_2.2/`, and the tools release attaches `hypha-tools-<version>.cdx.json`, a CycloneDX SBOM of `Hypha.Tools`' NuGet dependencies, attested for each archive and the `.nupkg`. The plugin release attaches `hypha-launch-<version>.cdx.json`, the launchers' CycloneDX SBOM, attested for the Claude Desktop bundle; the launchers reference no NuGet package, so it lists no component. Check an attestation with `gh attestation verify <file> --repo mycelium-cmbse/mycelium-hypha --predicate-type https://cyclonedx.org/bom`. The bundled CLI is the tools release's executable, so both SBOMs of the tools describe it. **Verified (code)** for the workflows.
 - **Dependency and vulnerability scanning:** dependencies are kept current by Dependabot. No scan results are published. The .NET runtime each package carries is named in section 1 at release; check it against the runtime's own security advisories.
 - **Vulnerability reporting:** the [security policy](../../.github/SECURITY.md), through GitHub's private vulnerability reporting.
 - **Licenses:** hypha is Apache-2.0. Each package carries `LICENSE.txt` and a `NOTICE` with the third-party notices. The OMG content hypha downloads stays under OMG's own terms and is never redistributed by hypha.
