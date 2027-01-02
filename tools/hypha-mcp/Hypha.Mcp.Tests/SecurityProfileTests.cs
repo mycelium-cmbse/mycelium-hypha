@@ -16,6 +16,7 @@ namespace Hypha.Mcp.Tests
     using Hypha.Knowledge.Toolchain;
 
     using Hypha.Mcp;
+    using Hypha.Mcp.Skills;
 
     using Microsoft.Extensions.DependencyInjection;
 
@@ -30,7 +31,7 @@ namespace Hypha.Mcp.Tests
 
         private static readonly Regex ToolName = new("^hypha_[a-z_]+$", RegexOptions.Compiled);
 
-        private static readonly Regex Count = new(@"^\s*(?:- )?\*\*(?<what>Tools|Prompts)\*\* \((?<count>\d+)\)", RegexOptions.Compiled | RegexOptions.Multiline);
+        private static readonly Regex Count = new(@"^\s*(?:- )?\*\*(?<what>Tools|Prompts|Skills)\*\* \((?<count>\d+)\)", RegexOptions.Compiled | RegexOptions.Multiline);
 
         private ServiceProvider provider = null!;
 
@@ -107,9 +108,20 @@ namespace Hypha.Mcp.Tests
         public void The_profile_lists_every_resource_template_the_server_has_and_no_other()
         {
             var templates = this.provider.GetServices<McpServerResource>()
+                .Where(resource => resource.IsTemplated)
                 .Select(resource => resource.ProtocolResourceTemplate.UriTemplate);
 
             Assert.That(Bullet(Section(this.profile, 4), "**Resources:**").Where(code => code.Contains("://", StringComparison.Ordinal)), Is.EquivalentTo(templates));
+        }
+
+        [Test]
+        public void The_profile_lists_every_skill_the_server_offers_and_no_other()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(Bullet(Section(this.profile, 4), "**Skills**"), Is.EquivalentTo(HyphaSkills.All.Select(skill => skill.Name)));
+                Assert.That(Counted(Section(this.profile, 4), "Skills"), Is.EqualTo(HyphaSkills.All.Count));
+            });
         }
 
         public static IEnumerable<TestCaseData> Destinations()
@@ -132,6 +144,7 @@ namespace Hypha.Mcp.Tests
 
         public static IEnumerable<TestCaseData> EnvironmentVariables()
         {
+            yield return new TestCaseData(4, HyphaSkills.Variable).SetArgDisplayNames(HyphaSkills.Variable);
             yield return new TestCaseData(5, HyphaHome.EnvironmentVariable).SetArgDisplayNames(HyphaHome.EnvironmentVariable);
             yield return new TestCaseData(7, GitHubToken.Variable).SetArgDisplayNames(GitHubToken.Variable);
             yield return new TestCaseData(7, GitHubToken.FallbackVariable).SetArgDisplayNames(GitHubToken.FallbackVariable);

@@ -31,6 +31,9 @@ namespace Hypha.Launcher
     /// </remarks>
     internal static class FallbackServer
     {
+        /// <summary>The name of the protocol's skills extension.</summary>
+        private const string SkillsExtension = "io.modelcontextprotocol/skills";
+
         /// <summary>The one tool's name.</summary>
         public const string ToolName = "hypha_status";
 
@@ -67,8 +70,9 @@ namespace Hypha.Launcher
         /// <param name="failure">Why there is no <c>hypha</c>, or, while <paramref name="settingUp"/>, how far its download is.</param>
         /// <param name="version">The <c>hypha</c> version, reported as the server's.</param>
         /// <param name="settingUp">Whether <c>hypha</c> is being downloaded, rather than missing for good.</param>
+        /// <param name="offersSkills">Whether <c>hypha serve</c> will offer its skills, which is announced while setting up.</param>
         /// <returns>The answer, or <c>null</c>.</returns>
-        public static JsonObject? Answer(string line, string failure, string version, bool settingUp = false)
+        public static JsonObject? Answer(string line, string failure, string version, bool settingUp = false, bool offersSkills = false)
         {
             JsonObject? request;
             try
@@ -96,14 +100,7 @@ namespace Hypha.Launcher
                     ["protocolVersion"] = parameters?["protocolVersion"]?.GetValueKind() == JsonValueKind.String
                         ? parameters["protocolVersion"]!.DeepClone()
                         : DefaultProtocolVersion,
-                    ["capabilities"] = settingUp
-                        ? new JsonObject
-                        {
-                            ["tools"] = new JsonObject { ["listChanged"] = true },
-                            ["resources"] = new JsonObject { ["listChanged"] = true },
-                            ["prompts"] = new JsonObject { ["listChanged"] = true },
-                        }
-                        : new JsonObject { ["tools"] = new JsonObject() },
+                    ["capabilities"] = Capabilities(settingUp, offersSkills),
                     ["serverInfo"] = new JsonObject { ["name"] = "hypha", ["version"] = version },
                     ["instructions"] = settingUp
                         ? $"hypha is starting for the first time: {failure} Its SysML v2 and KerML tools, resources and prompts appear as "
@@ -136,6 +133,32 @@ namespace Hypha.Launcher
                 "tools/call" => Error(id, -32602, settingUp ? $"hypha is not ready yet; {ToolName} says how far it is." : $"Unknown tool; the only one is {ToolName}."),
                 _ => Error(id, -32601, settingUp ? $"hypha is not ready yet; {ToolName} says how far it is." : $"Method not found: hypha could not start, and only {ToolName} answers."),
             };
+        }
+
+        /// <summary>What the server can do: while setting up, what <c>hypha serve</c> will be able to.</summary>
+        /// <param name="settingUp">Whether <c>hypha</c> is still being set up.</param>
+        /// <param name="offersSkills">Whether <c>hypha serve</c> will offer its skills.</param>
+        /// <returns>The capabilities.</returns>
+        private static JsonObject Capabilities(bool settingUp, bool offersSkills)
+        {
+            if (!settingUp)
+            {
+                return new JsonObject { ["tools"] = new JsonObject() };
+            }
+
+            var capabilities = new JsonObject
+            {
+                ["tools"] = new JsonObject { ["listChanged"] = true },
+                ["resources"] = new JsonObject { ["listChanged"] = true },
+                ["prompts"] = new JsonObject { ["listChanged"] = true },
+            };
+
+            if (offersSkills)
+            {
+                capabilities["extensions"] = new JsonObject { [SkillsExtension] = new JsonObject() };
+            }
+
+            return capabilities;
         }
 
         /// <summary>A successful answer.</summary>

@@ -316,7 +316,7 @@ namespace Hypha.Launcher.Tests
                 BaseAddress = new Uri("https://api.github.com/"),
             }));
 
-            var target = await launch.DownloadAsync(launch.Locate(bin, "win-x64"), "win-x64");
+            var target = await launch.DownloadAsync(launch.Locate(bin, "win-x64"), bin, "win-x64");
 
             Assert.Multiple(() =>
             {
@@ -330,7 +330,73 @@ namespace Hypha.Launcher.Tests
         {
             var launch = this.Launcher(Unreachable());
 
-            Assert.That(() => launch.DownloadAsync(LaunchTarget.Missing("no"), "win-x64"), Throws.ArgumentException);
+            Assert.That(() => launch.DownloadAsync(LaunchTarget.Missing("no"), this.workspace, "win-x64"), Throws.ArgumentException);
+        }
+
+        [TestCase(null)]
+        [TestCase("false")]
+        [TestCase("${user_config.container}", TestName = "A setting the client did not fill in")]
+        public void A_pinned_image_is_not_used_unless_the_user_asks_for_it(string? setting)
+        {
+            this.environment[ContainerEngine.Variable] = setting;
+
+            var target = this.Launcher(Unreachable()).Locate(this.PackageWithImage(), "win-x64");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(target.Cache, Is.Not.Null, "the archive is downloaded");
+                Assert.That(target.Image, Is.Null);
+                Assert.That(target.Engine, Is.Null);
+            });
+        }
+
+        [Test]
+        public void A_container_without_an_engine_is_reported_and_downloads_nothing()
+        {
+            this.environment[ContainerEngine.Variable] = "lxc";
+
+            var target = this.Launcher(Unreachable()).Locate(this.PackageWithImage(), "win-x64");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(target.NeedsDownload, Is.False);
+                Assert.That(target.Executable, Is.Null);
+                Assert.That(target.Failure, Does.Contain("podman or docker"));
+            });
+        }
+
+        [TestCase(null, false, true)]
+        [TestCase(null, true, false)]
+        [TestCase("on", true, true)]
+        [TestCase(" OFF ", false, false)]
+        public void Skills_are_offered_unless_the_package_has_them_or_the_user_turned_them_off(string? setting, bool packaged, bool offered)
+        {
+            this.environment["HYPHA_SKILLS"] = setting;
+            var bin = this.Package("1.6.0");
+            if (packaged)
+            {
+                bin.Parent!.CreateSubdirectory("skills");
+            }
+
+            Assert.That(this.Launcher(Unreachable()).OffersSkills(bin), Is.EqualTo(offered));
+        }
+
+        [TestCase("bin")]
+        [TestCase("bin", "linux-x64")]
+        public void The_package_s_skills_are_found_from_every_launcher_folder(params string[] launcherFolder)
+        {
+            var package = this.Package("1.6.0").Parent!;
+            var launcher = Directory.CreateDirectory(Path.Combine([package.FullName, .. launcherFolder]));
+
+            var without = this.Launcher(Unreachable()).ServerEnvironment(launcher);
+            package.CreateSubdirectory("skills");
+            var with = this.Launcher(Unreachable()).ServerEnvironment(launcher);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(without, Is.Empty);
+                Assert.That(with, Is.EqualTo(new Dictionary<string, string> { ["HYPHA_SKILLS"] = "off" }));
+            });
         }
 
         private static CliProvisioner Unreachable() =>
@@ -342,6 +408,16 @@ namespace Hypha.Launcher.Tests
             File.WriteAllText(
                 Path.Combine(bin.FullName, LaunchManifest.FileName),
                 $$$"""{"hyphaVersion": "{{{version}}}", "sha256": {"win-x64": "sha"}}""");
+
+            return bin;
+        }
+
+        private DirectoryInfo PackageWithImage()
+        {
+            var bin = this.Package("1.6.0");
+            File.WriteAllText(
+                Path.Combine(bin.FullName, LaunchManifest.FileName),
+                $$"""{"hyphaVersion": "1.6.0", "sha256": {"win-x64": "sha"}, "image": "ghcr.io/mycelium-cmbse/mycelium-hypha@sha256:{{new string('a', 64)}}"}""");
 
             return bin;
         }

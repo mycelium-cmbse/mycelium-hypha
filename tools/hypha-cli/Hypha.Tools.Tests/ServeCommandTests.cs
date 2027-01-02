@@ -9,12 +9,15 @@ namespace Hypha.Tools.Tests
     using System.Diagnostics;
     using System.IO;
     using System.Linq;
+    using System.Security.Cryptography;
+    using System.Text;
     using System.Text.Json;
     using System.Text.Json.Serialization;
     using System.Threading.Tasks;
 
     using Hypha.Knowledge.Layout;
     using Hypha.Knowledge.Releases;
+    using Hypha.Mcp.Skills;
     using Hypha.Mcp.Tools;
     using Hypha.Tools.Commands;
 
@@ -133,6 +136,26 @@ namespace Hypha.Tools.Tests
             Assert.That(
                 async () => await this.client.ReadResourceAsync($"hypha://{Tag}/metamodel/NoSuchMetaclass"),
                 Throws.InstanceOf<McpException>().With.Message.Contains("NoSuchMetaclass"));
+        }
+
+        [Test]
+        public async Task It_offers_its_skills_with_the_digest_of_what_it_serves()
+        {
+            var answer = await this.client.SendRequestAsync(new JsonRpcRequest { Method = "skills/list" });
+            var skills = answer.Result!["skills"]!.AsArray();
+            var skill = skills.Single(listed => (string?)listed!["frontmatter"]!["name"] == "spec-citation")!;
+            var page = await this.client.ReadResourceAsync((string)skill["uri"]!);
+            var text = page.Contents.OfType<TextResourceContents>().Single().Text;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(this.client.ServerCapabilities.Extensions, Does.ContainKey("io.modelcontextprotocol/skills"));
+                Assert.That(skills, Has.Count.EqualTo(HyphaSkills.All.Count));
+                Assert.That(text, Is.EqualTo(HyphaSkills.All.Single(carried => carried.Name == "spec-citation").Text));
+                Assert.That(
+                    (string?)skill["resources"]![0]!["digest"],
+                    Is.EqualTo($"sha256:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))}"));
+            });
         }
 
         [Test]

@@ -23,6 +23,7 @@ namespace Hypha.Tools
     using Hypha.Knowledge.Query;
     using Hypha.Knowledge.Releases;
     using Hypha.Mcp;
+    using Hypha.Mcp.Skills;
     using Hypha.Tools.Commands;
     using Hypha.Tools.Commands.Api;
     using Hypha.Tools.Hosting;
@@ -167,7 +168,7 @@ namespace Hypha.Tools
                         provider.GetRequiredService<IKnowledgeLayout>())
                     .InvokeAsync(cancellationToken),
                 outputRoot: null,
-                configure: services => services.AddHyphaMcp().WithStdioServerTransport(),
+                configure: services => services.AddHyphaMcp(HyphaSkills.AreServed(Environment.GetEnvironmentVariable)).WithStdioServerTransport(),
                 cancellationToken));
             root.Add(serve);
 
@@ -178,6 +179,13 @@ namespace Hypha.Tools
                     .InvokeAsync(parseResult, cancellationToken),
                 cancellationToken));
             root.Add(migrate);
+
+            // No services: the skills are in the assembly, and no knowledge folder is looked at.
+            var skills = new SkillsCommand();
+            var installSkills = new SkillsInstallCommand();
+            installSkills.SetAction(parseResult => new SkillsInstallCommand.Handler(HyphaSkills.All).Invoke(parseResult));
+            skills.Add(installSkills);
+            root.Add(skills);
 
             root.Add(BuildApiCommand());
 

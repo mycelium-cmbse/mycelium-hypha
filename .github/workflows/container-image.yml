@@ -1,0 +1,105 @@
+name: Container image
+
+# Publishes the hypha image for x64 and arm64, as one, once container-image-test.yml has built and tested it:
+#   * called by release.yml, for the tools version it has just released
+#   * by hand, when that failed and the version has no image yet
+# A published version never changes. Any change to the image, a newer base image included, is a new tools
+# release, so there is no latest tag either.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'The released tools version, without the tools-v of its tag'
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'A released tools version that has no image yet (e.g. 3.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/mycelium-cmbse/mycelium-hypha
+
+jobs:
+  build:
+    name: Build and test
+    uses: ./.github/workflows/container-image-test.yml
+    with:
+      version: ${{ inputs.version }}
+
+  publish:
+    name: Publish
+    needs: build
+    # Two runs for one version would both find that it is not published yet.
+    concurrency:
+      group: container-image-${{ inputs.version }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      # Build provenance (actions/attest), signed with the OIDC token through Sigstore.
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+
+    steps:
+      - name: Get the tested images
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: image-*
+          merge-multiple: true
+
+      - name: Put them together as one image
+        id: image
+        run: |
+          set -euo pipefail
+          podman manifest create mycelium-hypha
+          for arch in amd64 arm64; do
+            podman manifest add mycelium-hypha "oci-archive:mycelium-hypha-$arch.tar"
+          done
+          # Written to a folder first, for the digest: the image is attested before anyone can pull it.
+          podman manifest push --all --digestfile digest mycelium-hypha "dir:$RUNNER_TEMP/hypha-image"
+          echo "digest=$(cat digest)" >> "$GITHUB_OUTPUT"
+
+      - name: Attest its build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+
+      - name: Publish it under its version, once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          # The registry would let a push move an existing tag, so a version that is there already is refused.
+          # Any answer but "not found" stops the run too.
+          registry="${IMAGE%%/*}"
+          name="${IMAGE#*/}"
+          token=$(curl -fsS --proto '=https' --config - "https://$registry/token?service=$registry&scope=repository:$name:pull,push" \
+            <<< "user = \"$GITHUB_ACTOR:$GH_TOKEN\"" | jq -er .token)
+          status=$(curl -sS --proto '=https' --config - --head -o /dev/null -w '%{http_code}' \
+            -H 'Accept: application/vnd.oci.image.index.v1+json' \
+            "https://$registry/v2/$name/manifests/$VERSION" <<< "header = \"Authorization: Bearer $token\"")
+          case "$status" in
+            404) ;;
+            200) echo "::error::$IMAGE:$VERSION is published already, and a published version never changes: release a new one"; exit 1 ;;
+            *) echo "::error::$registry answered $status when asked whether $IMAGE:$VERSION exists"; exit 1 ;;
+          esac
+
+          echo "$GH_TOKEN" | podman login "$registry" --username "$GITHUB_ACTOR" --password-stdin
+          podman manifest push --all --digestfile pushed mycelium-hypha "docker://$IMAGE:$VERSION"
+          if [ "$(cat pushed)" != "$DIGEST" ]; then
+            echo "::error::the published image is $(cat pushed), not the attested $DIGEST"
+            exit 1
+          fi
+
+          echo "Published \`$IMAGE:$VERSION\` as \`$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"

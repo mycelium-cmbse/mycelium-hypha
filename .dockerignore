@@ -1,0 +1,17 @@
+# What the container image's build (packaging/container/Containerfile) never reads: everything but the
+# sources of the tools, and in those what a local build leaves behind.
+*
+!.config
+!Directory.Packages.props
+!NuGet.config
+!LICENSE
+!NOTICE
+!sources/PrimitiveTypes.xmi
+!tools
+!skills
+**/bin
+**/obj
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache

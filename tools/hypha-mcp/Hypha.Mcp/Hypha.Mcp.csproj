@@ -25,6 +25,12 @@
 
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="ModelContextProtocol.Extensions.Skills" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The repository's skills, as skills/<name>: the folder is the skill's name, and SKILL.md its one file. -->
+    <EmbeddedResource Include="..\..\..\skills\*\SKILL.md" LogicalName="skills/$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,47 @@
+# The hypha container image: the hypha command and its MCP server (hypha serve) on Microsoft's .NET
+# runtime image for Alpine. Build it from the repository root, with Podman or Docker:
+#
+#   podman build -f packaging/container/Containerfile -t mycelium-hypha .
+#
+# hypha is built framework-dependent: .NET comes from the base image, so a new hypha changes only its own
+# small layer, and a vulnerability scanner sees .NET and the NuGet packages by name. container-image.yml
+# publishes the image once container-image-test.yml has tested it; docs/container.md describes its use.
+#
+# Both base images are pinned to a digest, which container-base-images.yml moves. A published version never
+# changes, so a newer base image takes a new tools release.
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-alpine3.25@sha256:13358777d2b00b97ba6b357a97a16907f57a87c36755c8acc78870a0a12f367c AS build
+ARG VERSION=0.0.0-local
+WORKDIR /src
+COPY .config/dotnet-tools.json .config/
+COPY Directory.Packages.props NuGet.config LICENSE NOTICE ./
+COPY sources/PrimitiveTypes.xmi sources/
+COPY skills skills
+COPY tools tools
+RUN dotnet publish tools/hypha-cli/Hypha.Tools/Hypha.Tools.csproj \
+      -c Release -p:Version="${VERSION}" -p:UseAppHost=false -p:DebugType=none -o /out
+# The image redistributes the NuGet packages, so their notices travel with it.
+RUN dotnet tool restore \
+ && dotnet nuget-license --input tools/hypha-cli/Hypha.Tools/Hypha.Tools.csproj --include-transitive \
+      --output Markdown --file-output /out/THIRD-PARTY-NOTICES.txt \
+ && cp LICENSE NOTICE /out/
+
+FROM mcr.microsoft.com/dotnet/runtime:10.0.16-alpine3.25@sha256:1d1b212e375afbd04a8d2bff3660ca9c4b29b8355ec73dde12759040b399582f
+ARG VERSION=0.0.0-local
+LABEL org.opencontainers.image.title="mycelium-hypha" \
+      org.opencontainers.image.description="Hypha is the AI agent of the Mycelium ecosystem, a connecting filament between engineers and the SysML v2 specification. It provides skills and an MCP server for KerML / SysML v2 metamodel lookup, standard model library lookup, Systems Modeling API lookup, normative spec citation, and SysML v2 textual-notation validation." \
+      org.opencontainers.image.source="https://github.com/mycelium-cmbse/mycelium-hypha" \
+      org.opencontainers.image.documentation="https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/docs/container.md" \
+      org.opencontainers.image.vendor="Starion Group S.A." \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.version="${VERSION}"
+# Alpine's own fixes since the base image was built. A new volume takes the owner /data has here.
+RUN apk upgrade --no-cache \
+ && mkdir /data \
+ && chown "${APP_UID}:${APP_UID}" /data
+COPY --from=build /out /opt/hypha
+# uv keeps files of its own under HOME, and nothing outside the volume has to be writable.
+ENV HYPHA_HOME=/data HOME=/data
+USER $APP_UID
+VOLUME /data
+ENTRYPOINT ["dotnet", "/opt/hypha/hypha.dll"]

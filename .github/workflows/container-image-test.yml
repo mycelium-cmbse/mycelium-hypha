@@ -1,0 +1,133 @@
+name: Container image test
+
+# Builds the hypha image (packaging/container/Containerfile) for x64 and arm64, each on a runner of its
+# own architecture, and runs it as docs/container.md says to. It publishes nothing, and may not:
+#   * on a pull request that changes what the image is built from
+#   * called by container-base-images.yml, for the base images it proposes
+#   * called by container-image.yml with a version, which publishes the images this run hands over
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'A released tools version: build it from its tag, and hand the tested images to the caller'
+        required: false
+        default: ''
+        type: string
+      ref:
+        description: 'The commit to build when no version is given'
+        required: false
+        default: ''
+        type: string
+  pull_request:
+    paths:
+      - .config/dotnet-tools.json
+      - .dockerignore
+      - .github/workflows/container-image-test.yml
+      - Directory.Packages.props
+      - LICENSE
+      - NOTICE
+      - NuGet.config
+      - packaging/container/**
+      - skills/**
+      - sources/PrimitiveTypes.xmi
+      - tools/**
+      # Copied into the build, but not part of the image.
+      - '!tools/**/*.md'
+      - '!tools/**/*.Tests/**'
+      - '!tools/hypha-launcher/**'
+      - '!tools/spec-extract/tests/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: amd64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Validate the version
+        id: version
+        # Through the environment, not `${{ }}` in the script, so that it is checked before it is used.
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+          REF_INPUT: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VERSION_INPUT" ]; then
+            echo "version=0.0.0-test" >> "$GITHUB_OUTPUT"
+            echo "ref=$REF_INPUT" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ ! "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Provided version '$VERSION_INPUT' is not SemVer." >&2
+            exit 1
+          fi
+          echo "version=$VERSION_INPUT" >> "$GITHUB_OUTPUT"
+          echo "ref=refs/tags/tools-v$VERSION_INPUT" >> "$GITHUB_OUTPUT"
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ steps.version.outputs.ref }}
+
+      - name: Build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          podman build --format oci --build-arg VERSION="$VERSION" \
+            -f packaging/container/Containerfile -t localhost/mycelium-hypha:test .
+
+      - name: Install a release in it
+        # Locked down as far as the documentation promises it works, the specification text included:
+        # that part downloads uv and a Python for Alpine, which nothing else here tests.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: 2026-05
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          run=(podman run -i --rm --read-only --tmpfs /tmp:exec --cap-drop=all
+               --security-opt=no-new-privileges -v mycelium-hypha-test:/data -e GITHUB_TOKEN localhost/mycelium-hypha:test)
+
+          "${run[@]}" fetch --tag "$TAG" --no-logo
+          "${run[@]}" generate --tag "$TAG" --no-logo
+
+          knowledge="$(podman volume inspect mycelium-hypha-test --format '{{.Mountpoint}}')/knowledge/$TAG"
+          for part in metamodel textual-notation spec; do
+            count=$(podman unshare find "$knowledge/$part" -type f | wc -l)
+            echo "$part: $count files"
+            if [ "$count" -lt 100 ]; then
+              echo "::error::the image generated only $count files of $part"
+              exit 1
+            fi
+          done
+
+          # The server answers a client on standard output. It ends as soon as the client closes its input,
+          # answered or not, so the input stays open for a while.
+          answer=$( (echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}'; sleep 15) \
+            | "${run[@]}" serve)
+          # Jq's -e fails the step unless the image serves the version it was built as, with the skills.
+          echo "$answer" | jq -e --arg version "$VERSION" \
+            '.result | .serverInfo.name == "hypha" and .serverInfo.version == $version and (.capabilities.extensions | has("io.modelcontextprotocol/skills"))'
+
+      - name: Save the image
+        if: inputs.version != ''
+        run: podman save --format oci-archive -o "mycelium-hypha-${{ matrix.arch }}.tar" localhost/mycelium-hypha:test
+
+      - name: Hand the image to the publishing job
+        if: inputs.version != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: mycelium-hypha-${{ matrix.arch }}.tar
+          if-no-files-found: error
+          retention-days: 1

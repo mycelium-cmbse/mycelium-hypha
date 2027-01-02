@@ -38,6 +38,9 @@ namespace Hypha.Knowledge.Releases
         /// <summary>The exact content this owner wrote into the lock file, token included.</summary>
         private readonly string owner;
 
+        /// <summary>The open guard, which tells every other process that this owner is running.</summary>
+        private readonly FileStream guard;
+
         /// <summary>Where a lock that could not be removed is reported.</summary>
         private readonly ILogger logger;
 
@@ -49,11 +52,13 @@ namespace Hypha.Knowledge.Releases
         /// </summary>
         /// <param name="lockFile">The lock file this lease holds.</param>
         /// <param name="owner">The exact content this owner wrote into it.</param>
+        /// <param name="guard">The open guard, which the lease closes.</param>
         /// <param name="logger">Where a lock that could not be removed is reported.</param>
-        internal ReleaseOperationLease(FileInfo lockFile, string owner, ILogger logger)
+        internal ReleaseOperationLease(FileInfo lockFile, string owner, FileStream guard, ILogger logger)
         {
             this.lockFile = lockFile;
             this.owner = owner;
+            this.guard = guard;
             this.logger = logger;
         }
 
@@ -62,7 +67,7 @@ namespace Hypha.Knowledge.Releases
 
         /// <summary>
         /// Releases the lock: deletes the lock file when it still holds exactly this owner's content, and
-        /// leaves it alone otherwise. Only the first call does anything.
+        /// leaves it alone otherwise; then lets go of the guard. Only the first call does anything.
         /// </summary>
         /// <remarks>
         /// Never throws: a lock file that is already gone, or whose folder is, needs nothing more, and one that
@@ -95,6 +100,10 @@ namespace Hypha.Knowledge.Releases
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 NotReleasedMessage(this.logger, this.lockFile.FullName, exception);
+            }
+            finally
+            {
+                ReleaseOperationLock.ReleaseGuard(this.guard);
             }
         }
 

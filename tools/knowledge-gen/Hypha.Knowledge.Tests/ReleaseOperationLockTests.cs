@@ -29,6 +29,8 @@ namespace Hypha.Knowledge.Tests
 
         private string LockPath => Path.Combine(this.root.FullName, ReleaseOperationLock.FileName);
 
+        private string GuardPath => Path.Combine(this.root.FullName, ReleaseOperationLock.GuardFileName);
+
         private string RecoveryPath => Path.Combine(this.root.FullName, ReleaseOperationLock.RecoveryFileName);
 
         [SetUp]
@@ -113,6 +115,59 @@ namespace Hypha.Knowledge.Tests
                 Assert.That(document.RootElement.GetProperty("pid").GetInt32(), Is.EqualTo(Environment.ProcessId));
                 Assert.That(File.Exists(this.RecoveryPath), Is.False);
             });
+        }
+
+        [Test]
+        public async Task A_lock_left_by_a_container_that_was_killed_is_recovered_although_it_has_this_process_s_id()
+        {
+            // In a container every hypha is process 1, so the process id says nothing about the owner.
+            this.WriteLock($$"""{"pid":{{Environment.ProcessId}},"token":"abc"}""");
+
+            await using var lease = await this.releaseLock.AcquireAsync();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(File.ReadAllText(this.LockPath), Does.Not.Contain("\"abc\""));
+                Assert.That(File.Exists(this.RecoveryPath), Is.False);
+            });
+        }
+
+        [TestCase(true, TestName = "With this process's id")]
+        [TestCase(false, TestName = "With an id no process here has")]
+        public async Task A_lock_held_in_another_container_is_refused_until_it_lets_go(bool sameId)
+        {
+            var content = $$"""{"pid":{{(sameId ? Environment.ProcessId : 4242)}},"token":"abc"}""";
+            this.WriteLock(content);
+            Task<ReleaseOperationLease> acquiring;
+
+            using (new FileStream(this.GuardPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
+            {
+                var refused = await Assert.ThrowsAsync<ReleaseOperationLockException>(() => this.releaseLock.AcquireAsync());
+                acquiring = this.Waiting(TimeSpan.FromSeconds(30)).AcquireAsync();
+                await Task.Delay(200);
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(refused!.Message, Does.Contain("in another container"));
+                    Assert.That(acquiring.IsCompleted, Is.False);
+                    Assert.That(File.ReadAllText(this.LockPath), Is.EqualTo(content));
+                });
+            }
+
+            await using var lease = await acquiring;
+
+            Assert.That(File.ReadAllText(this.LockPath), Does.Not.Contain("\"abc\""));
+        }
+
+        [Test]
+        public async Task A_guard_nobody_holds_is_no_lock_and_releasing_removes_it()
+        {
+            this.root.Create();
+            File.WriteAllText(this.GuardPath, string.Empty);
+
+            await (await this.releaseLock.AcquireAsync()).DisposeAsync();
+
+            Assert.That(this.root.EnumerateFiles(), Is.Empty);
         }
 
         [TestCase("")]
@@ -457,8 +512,7 @@ namespace Hypha.Knowledge.Tests
             {
                 Assert.That(held, Is.EqualTo(Operations));
                 Assert.That(mostAtOnce, Is.EqualTo(1));
-                Assert.That(File.Exists(this.LockPath), Is.False);
-                Assert.That(File.Exists(this.RecoveryPath), Is.False);
+                Assert.That(this.root.EnumerateFiles(), Is.Empty);
             });
         }
 

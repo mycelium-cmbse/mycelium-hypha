@@ -1,50 +1,33 @@
 # Hypha – SysML v2 and KerML
 
-Ask GitHub Copilot about SysML v2 and KerML using knowledge from a specific OMG release, rather
-than relying on general model knowledge. This extension gives Copilot the **hypha MCP server**: the
-same server, with the same tools, that the Hypha plugins for other AI clients use.
+Ask GitHub Copilot about SysML v2 and KerML using knowledge from a specific OMG release, rather than relying on general model knowledge. This extension gives Copilot the **hypha MCP server**: the same server, with the same tools, that the Hypha plugins for other AI clients use.
 
 ## What you can do
 
-- **Explore the metamodel**: ask about elements such as `PartUsage`, their features, inheritance,
-  operations and constraints.
+- **Explore the metamodel**: ask about elements such as `PartUsage`, their features, inheritance, operations and constraints.
 - **Find standard-library declarations**: look up names such as `ScalarValues::Real`.
-- **Quote the specifications**: the KerML and SysML v2 clause text, once a release is installed with
-  its specifications.
-- **Check textual notation**: keywords, grammar productions and the worked example models a release
-  ships.
+- **Quote the specifications**: the KerML and SysML v2 clause text, once a release is installed with its specifications.
+- **Check textual notation**: keywords, grammar productions and the worked example models a release ships.
 - **Ask about the Systems Modeling API**: its types, operations and REST schemas.
 - **Manage releases by asking**: install a release, switch the default or remove one, from the chat.
 
-Hypha is published for Windows x64 and for Linux x64 and arm64 (including WSL and SSH
-remotes).
+Hypha is published for Windows x64 and for Linux x64 and arm64 (including WSL and SSH remotes).
 
 ## Get started
 
-You need VS Code 1.101 or later and access to GitHub Copilot Chat in Agent mode. Use a trusted local
-or remote workspace; browser-based VS Code and virtual workspaces are not supported.
+You need VS Code 1.101 or later and access to GitHub Copilot Chat in Agent mode. Use a trusted local or remote workspace; browser-based VS Code and virtual workspaces are not supported.
 
-1. Install **Hypha – SysML v2 and KerML** from the Extensions view, or a VSIX for your platform
-   with **Extensions: Install from VSIX…**. VSCodium, Cursor and the other editors that install
-   from [Open VSX](https://open-vsx.org/extension/mycelium-cmbse/mycelium-hypha) find it there.
-   In WSL or SSH, install it on the remote host where your workspace runs. You do not need to
-   install .NET, Python, a separate CLI or an Agent Plugin.
-2. Open **Copilot Chat**, select **Agent** mode, and check under **Configure Tools** that the
-   **hypha** server's tools are enabled. VS Code may ask you to confirm before it starts the server
-   the first time.
+1. Install **Hypha – SysML v2 and KerML** from the Extensions view, or a VSIX for your platform with **Extensions: Install from VSIX…**. VSCodium, Cursor and the other editors that install from [Open VSX](https://open-vsx.org/extension/mycelium-cmbse/mycelium-hypha) find it there. In WSL or SSH, install it on the remote host where your workspace runs. You do not need to install .NET, Python, a separate CLI or an Agent Plugin.
+2. Open **Copilot Chat**, select **Agent** mode, and check under **Configure Tools** that the **hypha** server's tools are enabled. VS Code may ask you to confirm before it starts the server the first time.
 3. Ask Copilot to install a release:
 
    ```text
    Which SysML v2 releases can hypha install? Install the newest one.
    ```
 
-   Copilot asks before it installs. The first installation needs internet access and takes a few
-   minutes: it downloads the release from the OMG repositories on GitHub and generates the knowledge
-   on your machine. Generating the specification text may also download `uv`, a managed Python build
-   and the extraction dependencies Hypha pins.
+   Copilot asks before it installs. The first installation needs internet access and takes a few minutes: it downloads the release from the OMG repositories on GitHub and generates the knowledge on your machine. Generating the specification text may also download `uv`, a managed Python build and the extraction dependencies Hypha pins.
 
-If you also use the Hypha plugin in another client on this machine (Claude Code, for example), the
-releases it installed are already there: every client shares one data folder.
+If you also use the Hypha plugin in another client on this machine (Claude Code, for example), the releases it installed are already there: every client shares one data folder.
 
 ## Use Hypha in Copilot Chat
 
@@ -66,15 +49,11 @@ What does the SysML v2 specification say about part usages? Quote the clause.
 Which hypha releases are installed, and which one is the default?
 ```
 
-Every answer from a tool says which release it came from and how it is grounded: specification
-text, the metamodel, or something Hypha derived. Ask Copilot to cite both.
+Every answer from a tool says which release it came from and how it is grounded: specification text, the metamodel, or something Hypha derived. Ask Copilot to cite both.
 
 ## Where your data lives
 
-Hypha keeps downloaded inputs, generated knowledge and its managed toolchain in one per-user folder,
-outside your modeling workspace: the `hypha` folder in your user's local application-data folder,
-or the folder the `HYPHA_HOME` environment variable names. Every Hypha client on the machine uses it,
-so a release is installed once.
+Hypha keeps downloaded inputs, generated knowledge and its managed toolchain in one per-user folder, outside your modeling workspace: the `hypha` folder in your user's local application-data folder, or the folder the `HYPHA_HOME` environment variable names. Every Hypha client on the machine uses it, so a release is installed once.
 
 | Platform | Default folder |
 | --- | --- |
@@ -82,54 +61,34 @@ so a release is installed once.
 | Linux | `$XDG_DATA_HOME/hypha`, or `~/.local/share/hypha` |
 | macOS | `~/Library/Application Support/hypha` |
 
-Windows, WSL, SSH hosts and other machines each have their own folder; releases are not synchronized
-between them.
+Windows, WSL, SSH hosts and other machines each have their own folder; releases are not synchronized between them.
 
-**Coming from an earlier version of this extension:** it kept its releases in VS Code's own
-extension storage. The first time the server runs, releases found there are copied over once. A
-release generated by an older version is in an older format and is left out; Copilot is told which
-when it asks what is installed. Ask it to install that release again.
+**Coming from an earlier version of this extension:** it kept its releases in VS Code's own extension storage. The first time the server runs, releases found there are copied over once. A release generated by an older version is in an older format and is left out; Copilot is told which when it asks what is installed. Ask it to install that release again.
 
-**Uninstalling and stored data:** uninstalling the extension leaves the data folder as it is. Ask
-Copilot to remove a release before uninstalling, or delete the folder by hand.
+**Uninstalling and stored data:** uninstalling the extension leaves the data folder as it is. Ask Copilot to remove a release before uninstalling, or delete the folder by hand.
 
-The extension contains the `hypha` executable, but no release knowledge, specification PDFs or
-extracted specification text. Text the tools return to Copilot becomes part of its chat context.
+The extension contains the `hypha` executable, but no release knowledge, specification PDFs or extracted specification text. Text the tools return to Copilot becomes part of its chat context.
 
 ## Security and approval
 
-The [security and deployment profile](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/docs/security-profile/README.md) describes, per version, how the server is started, what each tool reads, writes and downloads, the network destinations, the processes it starts and the package hashes, for administrators who need to approve it. To report a vulnerability, follow the
-[security policy](https://github.com/mycelium-cmbse/mycelium-hypha/security/policy).
+The [security and deployment profile](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/docs/security-profile/README.md) describes, per version, how the server is started, what each tool reads, writes and downloads, the network destinations, the processes it starts and the package hashes, for administrators who need to approve it. To report a vulnerability, follow the [security policy](https://github.com/mycelium-cmbse/mycelium-hypha/security/policy).
 
-Each VSIX has a build provenance attestation that names the repository, workflow and commit that
-built it, and so covers everything in it, the bundled `hypha` CLI included. With the
-[GitHub CLI](https://cli.github.com/), check a downloaded VSIX with
-`gh attestation verify <file>.vsix --repo mycelium-cmbse/mycelium-hypha`.
+Each VSIX has a build provenance attestation that names the repository, workflow and commit that built it, and so covers everything in it, the bundled `hypha` CLI included. With the [GitHub CLI](https://cli.github.com/), check a downloaded VSIX with `gh attestation verify <file>.vsix --repo mycelium-cmbse/mycelium-hypha`.
 
 ## Troubleshooting
 
-- **The hypha tools are not listed:** check that Hypha is enabled on the current workspace host,
-  reload the window and open a new Agent chat. Check **Configure Tools** again, and start the
-  **hypha** server from **MCP: List Servers** if it is stopped.
+- **The hypha tools are not listed:** check that Hypha is enabled on the current workspace host, reload the window and open a new Agent chat. Check **Configure Tools** again, and start the **hypha** server from **MCP: List Servers** if it is stopped.
 - **No release is installed:** ask Copilot to install one, as above.
-- **The specification text is missing:** the other tools still work. Ask Copilot to install the same
-  release again; it keeps the files it has and generates what is missing.
-- **An installation cannot download:** the first one needs GitHub, and for the specification text
-  the download sources of `uv`, the managed Python and the extraction dependencies. GitHub also
-  limits anonymous requests to 60 an hour; setting a `GITHUB_TOKEN` environment variable for VS Code
-  raises that limit.
-- **Another client is changing releases:** installs, switches and removals take turns across every
-  Hypha client on the machine. The tool waits for the other one to finish.
-- **Windows: a path is too long:** some generated files have long names. If an installation fails
-  with a path-length error, turn on Windows' long path support (the `LongPathsEnabled` setting,
-  which needs administrator rights), then ask for the installation again.
+- **The specification text is missing:** the other tools still work. Ask Copilot to install the same release again; it keeps the files it has and generates what is missing.
+- **An installation cannot download:** the first one needs GitHub, and for the specification text the download sources of `uv`, the managed Python and the extraction dependencies. GitHub also limits anonymous requests to 60 an hour; setting a `GITHUB_TOKEN` environment variable for VS Code raises that limit.
+- **Another client is changing releases:** installs, switches and removals take turns across every Hypha client on the machine. The tool waits for the other one to finish.
+- **Windows blocks `hypha.exe`:** if the server cannot start because access is denied, a security policy of your organisation probably blocks it. Ask your IT department to allow it, or see [Hypha in a container](https://github.com/mycelium-cmbse/mycelium-hypha/blob/development/docs/container.md).
+- **Windows: a path is too long:** some generated files have long names. If an installation fails with a path-length error, turn on Windows' long path support (the `LongPathsEnabled` setting, which needs administrator rights), then ask for the installation again.
 
 ## Current limits
 
 - Hypha supports **SysML v2 and KerML**, not UML.
 - The tools give source-backed knowledge, not compiler validation of your models.
-- Hypha is published for Windows x64 and Linux x64/arm64. Windows arm64 and macOS x64/arm64
-  packages build but have not been validated yet, and are not published.
+- Hypha is published for Windows x64 and Linux x64/arm64. Windows arm64 and macOS x64/arm64 packages build but have not been validated yet, and are not published.
 
-For feedback and source code, visit the
-[Hypha repository](https://github.com/mycelium-cmbse/mycelium-hypha).
+For feedback and source code, visit the [Hypha repository](https://github.com/mycelium-cmbse/mycelium-hypha).

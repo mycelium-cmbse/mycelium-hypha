@@ -135,7 +135,7 @@ namespace Hypha.Knowledge.Tests
         public async Task A_client_changing_its_releases_is_not_copied_from_and_the_migration_is_tried_again()
         {
             var plugin = this.Install("plugin", "Claude plugin", "2026-05", "2026-05");
-            this.HoldLock(plugin);
+            var held = await HoldLock(plugin);
 
             var result = await this.Migration().MigrateOnceAsync();
 
@@ -148,17 +148,17 @@ namespace Hypha.Knowledge.Tests
                 Assert.That(File.Exists(Path.Combine(plugin.FullName, ReleaseOperationLock.FileName)), Is.True, "the client's own lock is left alone");
             });
 
-            File.Delete(Path.Combine(plugin.FullName, ReleaseOperationLock.FileName));
+            await held.DisposeAsync();
             var again = await this.Migration().MigrateOnceAsync();
 
             Assert.That(again.Copied.Select(copied => copied.Tag), Is.EqualTo(new[] { "2026-05" }));
         }
 
         [Test]
-        public void On_request_a_client_changing_its_releases_is_reported()
+        public async Task On_request_a_client_changing_its_releases_is_reported()
         {
             var plugin = this.Install("plugin", "Claude plugin", "2026-05", "2026-05");
-            this.HoldLock(plugin);
+            await using var held = await HoldLock(plugin);
 
             Assert.That(() => this.Migration().MigrateAsync(), Throws.TypeOf<ReleaseOperationLockException>());
         }
@@ -283,8 +283,7 @@ namespace Hypha.Knowledge.Tests
         public async Task A_lock_another_hypha_holds_skips_the_migration_until_next_time()
         {
             this.Install("plugin", "Claude plugin", "2026-05", "2026-05");
-            this.home.Create();
-            File.WriteAllText(Path.Combine(this.home.FullName, ReleaseOperationLock.FileName), $"{{\"pid\":{Environment.ProcessId},\"token\":\"other\"}}");
+            await using var held = await HoldLock(this.home);
 
             var result = await this.Migration().MigrateOnceAsync();
 
@@ -731,11 +730,8 @@ namespace Hypha.Knowledge.Tests
                 new SystemProcessProbe(),
                 logger is null ? NullLoggerFactory.Instance : new Loggers(logger));
 
-        private void HoldLock(DirectoryInfo root)
-        {
-            root.Create();
-            File.WriteAllText(Path.Combine(root.FullName, ReleaseOperationLock.FileName), $"{{\"pid\":{Environment.ProcessId},\"token\":\"other\"}}");
-        }
+        private static Task<ReleaseOperationLease> HoldLock(DirectoryInfo root) =>
+            new ReleaseOperationLock(new KnowledgeLayout(root), new SystemProcessProbe(), NullLogger<ReleaseOperationLock>.Instance).AcquireAsync();
 
         // Hands the migration the test's logger, and the locks a logger that drops everything.
         private sealed class Loggers(ILogger<KnowledgeMigration> migration) : ILoggerFactory

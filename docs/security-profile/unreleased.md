@@ -14,7 +14,7 @@ Each answer is marked:
 
 To report a vulnerability, see the [security policy](../../.github/SECURITY.md).
 
-**Profile for:** the next VS Code extension version, not yet published, and the hypha tools built from the same commit of `development`; section 11 covers the launcher the Claude plugin and the other clients start. **Verified (code)** marks in this draft refer to `development`; nothing here is **Verified (package)** until the release. Last reviewed 2026-12-27.
+**Profile for:** the next VS Code extension version, not yet published, and the hypha tools built from the same commit of `development`; section 11 covers the launcher the Claude plugin and the other clients start. **Verified (code)** marks in this draft refer to `development`; nothing here is **Verified (package)** until the release. Last reviewed 2027-01-01.
 
 **Tested environments:** the repository's CI installs each built VSIX into VS Code and starts its bundled server, on Windows and Linux runners. Remote SSH, WSL and dev containers are not tested. The behaviour this profile states for those setups comes from the code, not from a test.
 
@@ -89,7 +89,9 @@ The extension folders are **Not verified**: they are VS Code's defaults, and cha
 - **The server writes on start, once:** when `hypha serve` starts on a `HYPHA_HOME` that has no release installed and no earlier copy recorded, it looks for releases that earlier client versions installed in their own folders (section 5). If it finds some, it copies them in, beside answering the client, under the release lock, and records that in the marker file `.migrated-from-clients`, so it never copies again. If it finds none, it writes nothing. This happens whatever the client asks first, so `HYPHA_HOME` can change even when only read-only tools are used. **Verified (code)**: `Program.cs` starts `IKnowledgeMigration.MigrateOnceAsync` for every verb, `serve` included.
 - **Prompts** (6): `overview`, `explain_metaclass`, `cite_specification`, `validate_notation`, `api_lookup`, `compare_releases`. They return text that names tools to call; they do nothing themselves.
 - **Resources:** one template, `hypha://{tag}/{kind}/{name}`, which returns a generated Markdown page.
-- **Safeguards:** the three tools that change state run one at a time under a release lock (the file `.release-operation.lock` in `HYPHA_HOME`) shared by every hypha process that uses the same `HYPHA_HOME`. The server asks for no confirmation of its own; confirmation is what the MCP client does with the tool annotations (Copilot asks before running a tool unless the user allowed it). **Not verified:** how a given client uses the annotations.
+- **Skills** (6): `api-lookup`, `metamodel-lookup`, `model-library-lookup`, `spec-citation`, `sysml-validation`, `version-management`. Each is one Markdown file built into the executable, offered to a client that reads skills from a server (the MCP Skills extension) and listed as a resource. They tell the model which tools to call, and hold no scripts.
+- **Without the skills:** `HYPHA_SKILLS` set to `off` leaves them out. The launcher sets it for a package that carries the skills itself.
+- **Safeguards:** the three tools that change state run one at a time under a release lock (the file `.release-operation.lock` in `HYPHA_HOME`, with `.release-operation.lock.guard`, which the running process holds open) shared by every hypha process that uses the same `HYPHA_HOME`. The server asks for no confirmation of its own; confirmation is what the MCP client does with the tool annotations (Copilot asks before running a tool unless the user allowed it). **Not verified:** how a given client uses the annotations.
 
 ## 5. Filesystem access and data lifecycle
 
@@ -159,7 +161,7 @@ All requests are HTTPS `GET`s, made by `hypha_install_release` and `hypha_check_
 
 ## 11. Other clients: the launcher
 
-The Claude plugin, the Agent Plugins manifest (Copilot, Cursor, Codex), the Gemini CLI extension, the Claude Desktop bundle and the clients in `docs/other-clients.md` start the **same** `hypha serve`, with the same tools, files, network destinations and child processes as sections 3 to 9. What differs is how `hypha` reaches the machine: the VS Code extension bundles it, while these clients start a small **launcher** that downloads it. This section describes the launcher on `development`, whose `bin/hypha-launch.json` names tools **2.2.0**; a tools release changes that version, and the plugin version that ships it is named here at release. **Verified (code)** on `development` unless marked.
+The Claude plugin, the Agent Plugins manifest (Copilot, Cursor, Codex), the Gemini CLI extension, the Claude Desktop bundle and the clients in `docs/other-clients.md` start the **same** `hypha serve`, with the same tools, files, network destinations and child processes as sections 3 to 9. What differs is how `hypha` reaches the machine: the VS Code extension bundles it, while these clients start a small **launcher** that downloads it. This section describes the launcher on `development`, whose `bin/hypha-launch.json` names tools **3.0.0**; a tools release changes that version, and the plugin version that ships it is named here at release. **Verified (code)** on `development` unless marked.
 
 | | VS Code extension, next version | Launcher (the plugin and the other clients) |
 |---|---|---|
@@ -177,6 +179,23 @@ The Claude plugin, the Agent Plugins manifest (Copilot, Cursor, Codex), the Gemi
 - **Pinned hashes:** the package pins the SHA-256 of each archive of its `hypha` version, so the trust anchor is the package's commit. A cached copy counts only when the hash recorded beside it is the pinned one; a package that pins none for the platform starts no `hypha`. **Verified (code)**: `LaunchManifest`, `Launch.Locate` and `CliProvisioner`.
 - **No self-update:** the launcher downloads only the version `bin/hypha-launch.json` names. A newer `hypha` arrives with a newer plugin version.
 - **Offline:** once `hypha` is cached, the launcher starts it without the network.
+
+**The container image.** `ghcr.io/mycelium-cmbse/mycelium-hypha:<tools version>` runs the same `hypha serve` without the launcher (`docs/container.md`). **Verified (code)**, `packaging/container/Containerfile` and the *Container image* workflow on `development`:
+
+- **Contents:** Microsoft's .NET `runtime` image for Alpine, pinned by digest, with Alpine's package updates at build time, and `hypha`'s own assemblies, built from the tools' tag. It has a shell and a package manager, as the base image has.
+- **Rights:** it runs as the base image's user without root rights (uid 1654). `HYPHA_HOME` is `/data`, a volume; the workflow tests it with a read-only root file system, no capabilities and `no-new-privileges`.
+- **Network:** as section 6, from inside the container; it listens on nothing.
+- **Provenance:** the image has a SLSA build provenance attestation: `gh attestation verify oci://ghcr.io/mycelium-cmbse/mycelium-hypha:<version> --repo mycelium-cmbse/mycelium-hypha`. It has no SBOM of its own; the CycloneDX SBOM of the tools release lists the same NuGet packages.
+- **Updates:** a weekly workflow (*Container base images*) proposes newer .NET and Alpine base images, the day after Microsoft's security releases, and tests the image built from them; a maintainer merges the proposal and makes a new tools release. A published version is never changed and there is no `latest` tag: the workflow refuses a version that has an image. The registry itself does not enforce this; the digest and its attestation do.
+
+**The launcher starts that image when the user asks for it**, for a machine whose security policy blocks `hypha.exe`. **Verified (code)**: `ContainerEngine` and `Launch.LocateImage`.
+
+- **Off by default.** It is turned on by the setting **Run mycelium-hypha in a container** of the Claude plugin and the Claude Desktop bundle, or by the environment variable `HYPHA_CONTAINER` (`on`, `podman` or `docker`). The launcher never turns to a container itself, also not when `hypha.exe` is blocked: it then only says that this exists. To prevent its use, do not allow Podman or Docker on the machine.
+- **Which image:** the one `bin/hypha-launch.json` names by its digest, in the package's reviewed and tagged commit. A name without a digest is refused. `development` names none yet, so the setting only gives a message.
+- **Child processes:** the `podman` or `docker` found on the `PATH` by its full path, never one in the working directory: `image inspect`, `pull` when the image is not there, and `run -i --rm --read-only --tmpfs /tmp:exec --cap-drop=all --security-opt=no-new-privileges -v mycelium-hypha:/data`. It mounts no folder of the machine.
+- **Extra network access:** `ghcr.io` and GitHub's download hosts behind it, by the container engine, once per image. The launcher itself then requests nothing, and no archive is downloaded.
+- **Credentials:** `GITHUB_TOKEN`, `GH_TOKEN`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` and `HYPHA_SKILLS` are passed on into the container when they are set, by name, so their values are not on the command line.
+- **Files:** the releases are in the volume `mycelium-hypha`, not in `HYPHA_HOME`; the launcher writes nothing.
 
 **Hashes, added at release:** the SHA-256 of each launcher binary in `bin/` at the plugin's release tag, and of each tools archive the launcher downloads, as that tools release's notes record them, checked by downloading each archive. Each archive carries an SPDX 2.2 SBOM under `_manifest/spdx_2.2/`.
 

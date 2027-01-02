@@ -156,12 +156,10 @@ namespace Hypha.Knowledge.Tests
         }
 
         [Test]
-        public void A_lock_another_process_holds_is_refused_before_anything_changes()
+        public async Task A_lock_another_operation_holds_is_refused_before_anything_changes()
         {
             this.WriteManifest("2025-02", "2025-02", Version);
-            File.WriteAllText(
-                Path.Combine(this.workspace.FullName, ReleaseOperationLock.FileName),
-                $"{{\"pid\": {Environment.ProcessId}, \"token\": \"other\"}}");
+            await using var held = await new ReleaseOperationLock(this.layout, new SystemProcessProbe(), NullLogger<ReleaseOperationLock>.Instance).AcquireAsync();
 
             Assert.Multiple(() =>
             {
